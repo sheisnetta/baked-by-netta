@@ -179,6 +179,7 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
 <form class="checkout-panel" id="preorder-form">
 <h3 class="section-title" style="font-size:2.2rem">♡ Your Details ♡</h3>
 <label for="customer-name">Your name</label><input id="customer-name" name="name" maxlength="80" autocomplete="name" required>
+<label for="customer-email">Email address</label><input id="customer-email" name="email" type="email" maxlength="254" autocomplete="email" required>
 <label for="customer-phone">Phone number</label><input id="customer-phone" name="phone" type="tel" maxlength="30" autocomplete="tel" required>
 <label>How would you like to receive your order?</label><div class="choice-row">
 <label><input type="radio" name="fulfillment" value="pickup" checked> Pickup</label>
@@ -378,7 +379,7 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
   if(fulfillment==="delivery"&&(!city||!address)){status.textContent="Please enter your delivery address and city or town.";return;}
   submit.disabled=true;submit.textContent="Sending preorder…";
   try{
-   const payload={name:form.elements.namedItem("name").value,phone:form.elements.namedItem("phone").value,notes:form.elements.namedItem("notes").value,pickupDate,fulfillment,deliveryCity:city,deliveryAddress:address,items};
+   const payload={name:form.elements.namedItem("name").value,phone:form.elements.namedItem("phone").value,email:form.elements.namedItem("email").value,notes:form.elements.namedItem("notes").value,pickupDate,fulfillment,deliveryCity:city,deliveryAddress:address,items};
    const r=await fetch("/.netlify/functions/submit-order",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
    const data=await r.json();if(!r.ok)throw new Error(data.error||"Your preorder could not be submitted.");
    form.reset();Object.keys(cart).forEach(k=>delete cart[k]);dateInput.min=minimumDate();deliveryFields.hidden=true;deliveryAddress.required=false;deliveryCity.required=false;
