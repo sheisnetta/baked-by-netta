@@ -57,6 +57,13 @@ export default async request => {
  }
  if(request.method==="POST"){
   let data;try{data=await request.json();}catch{return reply({error:"Invalid request."},400);}
+  if(data.action==="test-email"){
+   const email=String(data.email||"").trim(),status=String(data.status||"");
+   if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!["New","Confirmed","Completed","Cancelled"].includes(status))return reply({error:"Invalid test email or status."},400);
+   const order={id:"TEST-"+crypto.randomUUID(),name:"Sample Customer",email,pickupDate:new Date().toISOString().slice(0,10),fulfillment:"pickup",items:[{name:"Chocolate Chip Cookie — 4 cookies",quantity:1}],subtotal:6,total:6};
+   const emailStatus=await sendOrderEmail(order,status);
+   return reply({ok:emailStatus==="sent",emailStatus,error:emailStatus==="sent"?undefined:"Test email failed. Check Resend logs and API key."},emailStatus==="sent"?200:502);
+  }
   if(data.action==="inventory"){
    const current=await store.get("inventory",{type:"json"})||{},id=String(data.id||""),stock=Number(data.stock);
    if(!defaults[id]||!Number.isInteger(stock)||stock<0||stock>10000)return reply({error:"Enter a valid stock amount."},400);
