@@ -35,7 +35,7 @@
   try{
    const data=await api();login.hidden=true;dash.hidden=false;msg.textContent="";
    current=data.inventory;renderStock();
-   const completed=data.orders.filter(o=>o.status==="Completed"&&o.total!=null&&Number.isFinite(Number(o.total)));const money=n=>"$"+n.toFixed(2);el("count").textContent=data.orders.length;el("pending").textContent=data.orders.filter(o=>["New","Contacted"].includes(o.status)).length;el("revenue").textContent=money(completed.reduce((n,o)=>n+Number(o.total),0));el("sales").replaceChildren();const totals=[0,0,0];for(const o of completed)for(const item of o.items||[]){const i=groups.findIndex(g=>g[1].some(p=>g[3].some(n=>p+n===item.id)));if(i>=0)totals[i]+=Number(item.quantity||0)*Number(item.price??0)}groups.forEach((g,i)=>{const p=document.createElement("p");p.textContent=g[0]+": "+money(totals[i]);el("sales").append(p)}); 
+   const completed=data.orders.filter(o=>o.status==="Completed"&&o.total!=null&&Number.isFinite(Number(o.total)));const money=n=>"$"+n.toFixed(2);el("count").textContent=data.orders.length;el("pending").textContent=data.orders.filter(o=>["New","Contacted"].includes(o.status)).length;el("revenue").textContent=money(completed.reduce((n,o)=>n+Number(o.total),0));el("sales").replaceChildren();const totals=[0,0,0];for(const o of completed)for(const item of o.items||[]){const i=groups.findIndex(g=>g[1].some(p=>g[3].some(n=>p+n===item.id)));if(i>=0)totals[i]+=Number(item.quantity||0)*Number(item.unitPrice??item.price??0)}groups.forEach((g,i)=>{const p=document.createElement("p");p.textContent=g[0]+": "+money(totals[i]);el("sales").append(p)}); 
    const orders=document.getElementById("orders");orders.replaceChildren();
    if(!data.orders.length)orders.textContent="No preorder requests yet.";
    [...data.orders].sort((a,b)=>String(a.pickupDate).localeCompare(String(b.pickupDate))).forEach(order=>{
@@ -44,13 +44,13 @@
     const fulfillment=order.fulfillment==="delivery"?"Local delivery":"Pickup";
     const fee=order.deliveryFee===null?"Delivery fee: To confirm": "Delivery fee: $"+Number(order.deliveryFee||0).toFixed(2);
     const total=order.total===null?"Subtotal: $"+Number(order.subtotal).toFixed(2)+" · "+fee:"Total: $"+Number(order.total).toFixed(2)+" · "+fee;
-    const detail=document.createElement("p");detail.textContent="Phone: "+order.phone+" | Preferred date: "+order.pickupDate+" | "+fulfillment+" | "+total;card.append(detail);
+    const detail=document.createElement("p");detail.textContent="Phone: "+order.phone+" | Preferred date: "+order.pickupDate+" | "+fulfillment+" | "+total;card.append(detail);if(order.email){const email=document.createElement("p");email.textContent="Email: "+order.email;card.append(email);}
     if(order.deliveryAddress){const address=document.createElement("p");address.textContent="Delivery address: "+order.deliveryAddress+", "+order.deliveryCity;card.append(address);}
     const items=document.createElement("p");items.textContent=order.items.map(i=>i.name+" × "+i.quantity).join(" • ");card.append(items);
     if(order.notes){const note=document.createElement("p");note.textContent="Notes: "+order.notes;card.append(note);}
     const created=document.createElement("p");created.className="muted";created.textContent="Received: "+new Date(order.createdAt).toLocaleString();card.append(created);
     const select=document.createElement("select");["New","Contacted","Confirmed","Completed","Cancelled"].forEach(s=>{const o=document.createElement("option");o.value=s;o.textContent=s;select.append(o);});select.value=order.status;
-    const save=document.createElement("button");save.textContent="Update status";save.addEventListener("click",async()=>{try{if(Object.keys(draft).length){msg.textContent="Save inventory before updating orders.";return;}await api("POST",{action:"status",id:order.id,status:select.value});msg.textContent="Order status updated.";await load();}catch(e){msg.textContent=e.message;}});
+    const save=document.createElement("button");save.textContent="Update status";save.addEventListener("click",async()=>{try{if(Object.keys(draft).length){msg.textContent="Save inventory before updating orders.";return;}const result=await api("POST",{action:"status",id:order.id,status:select.value});await load();msg.textContent=result.emailStatus==="sent"?"Order status updated. Email accepted by Resend.":result.emailStatus==="failed"?"Order status updated, but email failed. Contact customer manually.":"Order status updated. No email sent.";}catch(e){msg.textContent=e.message;}});
     card.append(select,save);orders.append(card);
    });
   }catch(e){msg.textContent=e.message;if(e.message.startsWith("Unauthorized")){login.hidden=false;dash.hidden=true;}}
