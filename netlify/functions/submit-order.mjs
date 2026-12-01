@@ -49,6 +49,21 @@ async function sendOrderEmail(order,status){
  }catch{return "failed";}
 }
 
+
+async function notifyOwner(order){
+ try{
+ const to=String(process.env.OWNER_EMAIL||"").trim();
+ if(!to||!process.env.RESEND_API_KEY){console.warn("Owner notification configuration missing");return "failed";}
+ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const money=v=>"$"+Number(v).toFixed(2);
+ const details=["Order number: "+order.id,"Customer: "+order.name,"Phone: "+order.phone,"Email: "+order.email,"Preferred date: "+order.pickupDate,"Method: "+(order.fulfillment==="delivery"?"Local delivery":"Pickup"),...(order.fulfillment==="delivery"?["Delivery: "+order.deliveryAddress+", "+order.deliveryCity]:[]),...order.items.map(i=>i.name+" × "+i.quantity),order.total==null?"Subtotal: "+money(order.subtotal)+" (delivery fee to be confirmed)":"Total: "+money(order.total),"Status: New — Pending confirmation",...(order.notes?["Notes: "+order.notes]:[])];
+ const html='<div style="font-family:Arial,sans-serif;background:#fff7fa;padding:20px;color:#49343d"><div style="max-width:560px;margin:auto;background:white;border:1px solid #d8c3a0;border-radius:12px;padding:24px"><h1 style="color:#a66b82;text-align:center">Baked By Netta ♡</h1><h2>New preorder!</h2><p>A customer has just placed an order on your website.</p>'+details.map(d=>'<p>'+esc(d)+'</p>').join("")+'<p><a href="https://bakedbynetta.co/owner.html" style="color:#865265">View order dashboard</a></p></div></div>';
+ const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"owner-new-"+order.id},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[to],subject:"You've received a new preorder! 🩷",html,text:details.join("\n")+"\n\nhttps://bakedbynetta.co/owner.html"}),signal:AbortSignal.timeout(5000)});
+ if(!response.ok)console.warn("Owner notification rejected",response.status);
+ return response.ok?"sent":"failed";
+ }catch{console.warn("Owner notification failed");return "failed";}
+}
+
 export default async request => {
   if (request.method !== "POST") return reply({ error: "Method not allowed." }, 405);
   let data;
@@ -85,7 +100,7 @@ export default async request => {
   const order = { id:randomUUID(), name, phone, email, notes, pickupDate, fulfillment, deliveryCity:fulfillment === "delivery" ? deliveryCity : "", deliveryAddress:fulfillment === "delivery" ? deliveryAddress : "", items:cleanItems, subtotal, deliveryFee, total, status:"New", createdAt:new Date().toISOString() };
   // Requests remain pending; inventory is not deducted until the owner confirms the order.
   await store.setJSON("order-" + order.id + ".json", order);
-  const emailStatus=await sendOrderEmail(order,"New");
+  const [emailStatus]=await Promise.all([sendOrderEmail(order,"New"),notifyOwner(order)]);
   const message = deliveryFee === null
     ? "Your preorder request has been received. Your delivery fee for " + deliveryCity + " will be confirmed with you. I will contact you within 24 hours. Your order is not confirmed until I contact you."
     : "Your preorder request has been received. Your current total is $" + total.toFixed(2) + ". I will contact you within 24 hours. Your order is not confirmed until I contact you.";
