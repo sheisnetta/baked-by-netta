@@ -73,6 +73,21 @@ export default async request => {
    if(!defaults[id]||!Number.isInteger(stock)||stock<0||stock>10000)return reply({error:"Enter a valid stock amount."},400);
    current[id]={...defaults[id],stock};await store.setJSON("inventory",current);return reply({ok:true,inventory:current});
   }
+  if(data.action==="delete-order"){
+   const id=String(data.id||"");
+   if(!/^[0-9a-f-]{36}$/i.test(id)||typeof data.restoreStock!=="boolean")return reply({error:"Invalid deletion request."},400);
+   const key="order-"+id+".json",order=await store.get(key,{type:"json"});
+   if(!order)return reply({error:"Order not found. Refresh the dashboard."},404);
+   if(data.restoreStock&&order.stockDeducted){
+    const current=await store.get("inventory",{type:"json"})||{},needed={};
+    for(const item of order.items||[]){const qty=Number(item.quantity);if(!Object.hasOwn(defaults,item.id)||!Number.isInteger(qty)||qty<1)return reply({error:"Invalid order item."},400);needed[item.id]=(needed[item.id]||0)+qty;}
+    for(const [id,qty] of Object.entries(needed)){const stock=Number(current[id]?.stock??defaults[id].stock)+qty;if(!Number.isInteger(stock)||stock>10000)return reply({error:"Restored stock exceeds inventory limit."},400);current[id]={...defaults[id],stock};}
+    await store.setJSON("inventory",current);
+    order.stockDeducted=false;await store.setJSON(key,order);
+   }
+   await store.delete(key);
+   return reply({ok:true});
+  }
   if(data.action==="status"){
    const id=String(data.id||""),status=String(data.status||"");
    if(!["New","Contacted","Confirmed","Completed","Cancelled"].includes(status))return reply({error:"Invalid order status."},400);
