@@ -73,6 +73,24 @@ export default async request => {
    if(!defaults[id]||!Number.isInteger(stock)||stock<0||stock>10000)return reply({error:"Enter a valid stock amount."},400);
    current[id]={...defaults[id],stock};await store.setJSON("inventory",current);return reply({ok:true,inventory:current});
   }
+  if(data.action==="payment"){
+   const id=String(data.id||""),status=String(data.paymentStatus||""),method=String(data.method||""),amount=Number(data.amount);
+   if(!/^[0-9a-f-]{36}$/i.test(id)||!["Unpaid","Partially Paid","Paid","Refunded"].includes(status)||!["","Venmo","PayPal","Cash"].includes(method)||!Number.isFinite(amount)||amount<0||amount>100000||Math.abs(amount*100-Math.round(amount*100))>0.00001)return reply({error:"Invalid payment details."},400);
+   const key="order-"+id+".json",order=await store.get(key,{type:"json"});if(!order)return reply({error:"Order not found."},404);
+   const cents=Math.round(amount*100),total=order.total==null?null:Math.round(Number(order.total)*100);
+   if((["Unpaid","Refunded"].includes(status)&&cents!==0)||(status==="Paid"&&(total===null||cents!==total||!method))||(status==="Partially Paid"&&(cents<=0||(total!==null&&cents>=total)||!method)))return reply({error:"Payment status and amount must agree with the order total. Refunded and unpaid orders must have zero net received."},400);
+   const previous=order.payment||{},changed=previous.status!==status||previous.amount!==amount||previous.method!==method;
+   order.payment={status,method,amount:cents/100,receivedAt:cents>0?(changed?new Date().toISOString():previous.receivedAt||new Date().toISOString()):null,updatedAt:new Date().toISOString()};
+   await store.setJSON(key,order);
+   let emailStatus="skipped";
+   if(status==="Paid"&&previous.status!=="Paid"&&order.email){
+    try{
+     const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"payment-"+id+"-"+order.payment.updatedAt},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[order.email],subject:"Payment received — Baked By Netta ♡",text:"Thank you! Your payment of $"+amount.toFixed(2)+" via "+method+" has been recorded in full for order "+id+". Your outstanding balance is $0.00.\\n\\nWith love,\\nBaked By Netta ♡"}),signal:AbortSignal.timeout(5000)});
+     emailStatus=response.ok?"sent":"failed";
+    }catch{emailStatus="failed";}
+   }
+   return reply({ok:true,emailStatus});
+  }
   if(data.action==="delete-order"){
    const id=String(data.id||"");
    if(!/^[0-9a-f-]{36}$/i.test(id)||typeof data.restoreStock!=="boolean")return reply({error:"Invalid deletion request."},400);
