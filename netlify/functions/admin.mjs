@@ -23,6 +23,27 @@ const defaults = {
   cupbanana6: { name: "Banana Pudding Cupcake — 6 cupcakes", price: 20, stock: 3 }
 };
 function authorized(request) { const secret=process.env.ADMIN_PASSWORD; return Boolean(secret && request.headers.get("authorization")==="Bearer "+secret); }
+
+async function sendOrderEmail(order,status){
+ const templates={
+ New:["Sweet news! Your preorder has been received ♡","Thank you for placing a preorder with Baked By Netta! I've received your request and will contact you within 24 hours to confirm your order details. Your order is not confirmed yet. I can't wait to bake something sweet for you!"],
+ Confirmed:["Your preorder is officially confirmed! ♡","Your preorder has been confirmed! Your sweet treats are officially on my baking schedule. Thank you for supporting my small business. I look forward to baking for you!"],
+ Completed:["Thank you for your sweet order! ♡","Thank you for ordering from Baked By Netta! I hope you enjoyed every bite of your freshly baked treats. I'd love to hear your feedback! Feel free to leave a review on my website."],
+ Cancelled:["An update regarding your preorder","Your preorder with Baked By Netta has been cancelled. If you have any questions regarding your order or payment, please contact me through my website. I hope to bake something sweet for you in the future!"]
+ };
+ if(!order.email||!Object.hasOwn(templates,status))return "skipped";
+ try{
+ const [subject,message]=templates[status],first=String(order.name||"").trim().split(/\s+/)[0]||"there";
+ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const money=v=>"$"+Number(v).toFixed(2);
+ const details=["Order number: "+order.id,"Preferred date: "+order.pickupDate,"Method: "+(order.fulfillment==="delivery"?"Local delivery":"Pickup"),...(order.items||[]).map(i=>i.name+" × "+i.quantity),order.total==null?"Subtotal: "+money(order.subtotal)+" (delivery fee to be confirmed)":"Total: "+money(order.total)];
+ const html='<div style="font-family:Arial,sans-serif;background:#fff7fa;padding:20px;color:#49343d"><div style="max-width:560px;margin:auto;background:white;border:1px solid #d8c3a0;border-radius:12px;padding:24px"><h1 style="color:#a66b82;text-align:center;font-family:Georgia,serif">Baked By Netta ♡</h1><p>Hi '+esc(first)+',</p><p>'+esc(message)+'</p><div style="background:#faedf2;padding:12px;border-radius:8px">'+details.map(d=>'<p>'+esc(d)+'</p>').join("")+'</div><p><a href="https://bakedbynetta.co" style="color:#865265">'+(status==="Completed"?"Leave a review":"Visit my website")+'</a></p><p>With love,<br>Baked By Netta ♡</p></div></div>';
+ if(!process.env.RESEND_API_KEY)return "failed";
+ const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"order-"+order.id+"-"+status},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[order.email],subject,html,text:"Hi "+first+",\n\n"+message+"\n\n"+details.join("\n")+"\n\nhttps://bakedbynetta.co\n\nWith love,\nBaked By Netta ♡"}),signal:AbortSignal.timeout(5000)});
+ return response.ok?"sent":"failed";
+ }catch{return "failed";}
+}
+
 export default async request => {
  if(!authorized(request)) return reply({error:"Unauthorized. Check the owner password."},401);
  const store=getStore({name:"baked-by-netta-store",consistency:"strong"});
@@ -53,7 +74,10 @@ export default async request => {
     for(const [id,qty] of Object.entries(needed)){current[id]={...defaults[id],stock:Number(current[id]?.stock??defaults[id].stock)-qty};}
     await store.setJSON("inventory",current);order.stockDeducted=true;
    }
-   order.status=status;await store.setJSON(key,order);return reply({ok:true,order});
+   const changed=order.status!==status;
+   order.status=status;await store.setJSON(key,order);
+   const emailStatus=changed?await sendOrderEmail(order,status):"skipped";
+   return reply({ok:true,order,emailStatus});
   }
   return reply({error:"Unknown action."},400);
  }
