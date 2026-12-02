@@ -1,0 +1,20 @@
+import {getStore} from "@netlify/blobs";
+const reply=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store"}});
+export default async request=>{
+ if(request.method!=="POST")return reply({error:"Method not allowed"},405);
+ if(process.env.CONTEXT==="production"||!process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_"))return reply({error:"Test checkout unavailable"},503);
+ try{
+ const {sessionId}=await request.json();
+ if(typeof sessionId!=="string"||!/^cs_test_[a-zA-Z0-9]+$/.test(sessionId))return reply({error:"Invalid session"},400);
+ const response=await fetch("https://api.stripe.com/v1/checkout/sessions/"+encodeURIComponent(sessionId),{headers:{Authorization:"Bearer "+process.env.STRIPE_SECRET_KEY},signal:AbortSignal.timeout(8000)});
+ if(!response.ok)return reply({error:"Unable to verify payment"},502);
+ const s=await response.json(),id=s.metadata?.order_id;
+ if(!/^[0-9a-f-]{36}$/i.test(id||""))return reply({error:"Order not found"},404);
+ const store=getStore({name:"baked-by-netta-store",consistency:"strong"}),key="order-"+id+".json",order=await store.get(key,{type:"json"});
+ if(!order||order.stripeSessionId!==s.id||s.client_reference_id!==id||s.livemode!==false||s.currency!=="usd"||s.amount_total!==Math.round(order.total*100))return reply({error:"Payment details do not match"},409);
+ if(s.payment_status!=="paid"||s.status!=="complete")return reply({paid:false});
+ if(order.payment?.status==="Refunded")return reply({paid:false,refunded:true});
+ if(order.payment?.status!=="Paid"){order.payment={status:"Paid",method:"Stripe",amount:s.amount_total/100,receivedAt:new Date().toISOString(),updatedAt:new Date().toISOString()};await store.setJSON(key,order);}
+ return reply({paid:true});
+ }catch{return reply({error:"Payment verification unavailable"},503);}
+};
