@@ -1,30 +1,11 @@
+import {stripeCheckout} from "./stripe-checkout.mjs";
+import {availabilitySettings,vacationActive,blockedDate,blockedSlots} from "./availability-settings.mjs";
 import {bookedTimes} from "./get-availability.mjs";
 import { getStore } from "@netlify/blobs";
 import { randomUUID } from "node:crypto";
 
 const reply = (body, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
-const defaults = {
-  chocchip4: { name: "Chocolate Chip Cookie — 4 cookies", price: 6, stock: 0 },
-  chocchip6: { name: "Chocolate Chip Cookie — 6 cookies", price: 9, stock: 0 },
-  chocchip12: { name: "Chocolate Chip Cookie — 12 cookies", price: 16, stock: 0 },
-  sugar4: { name: "Sugar Cookie — 4 cookies", price: 6, stock: 0 },
-  sugar6: { name: "Sugar Cookie — 6 cookies", price: 9, stock: 0 },
-  sugar12: { name: "Sugar Cookie — 12 cookies", price: 16, stock: 0 },
-  churro4: { name: "Churro Cookie — 4 cookies", price: 6, stock: 0 },
-  churro6: { name: "Churro Cookie — 6 cookies", price: 9, stock: 0 },
-  churro12: { name: "Churro Cookie — 12 cookies", price: 16, stock: 0 },
-  coffeecake4: { name: "Coffee Cake Cookie — 4 cookies", price: 7, stock: 0 },
-  coffeecake6: { name: "Coffee Cake Cookie — 6 cookies", price: 10, stock: 0 },
-  coffeecake12: { name: "Coffee Cake Cookie — 12 cookies", price: 17, stock: 0 },
-  classic2: { name: "Classic Cinnamon Roll — 2 rolls", price: 9, stock: 0 },
-  classic4: { name: "Classic Cinnamon Roll — 4 rolls", price: 18, stock: 0 },
-  biscoff2: { name: "Biscoff Cinnamon Roll — 2 rolls", price: 12, stock: 0 },
-  biscoff4: { name: "Biscoff Cinnamon Roll — 4 rolls", price: 19, stock: 0 },
-  cupbiscoff4: { name: "Biscoff Cupcake — 4 cupcakes", price: 14, stock: 3 },
-  cupbiscoff6: { name: "Biscoff Cupcake — 6 cupcakes", price: 20, stock: 3 },
-  cupbanana4: { name: "Banana Pudding Cupcake — 4 cupcakes", price: 14, stock: 3 },
-  cupbanana6: { name: "Banana Pudding Cupcake — 6 cupcakes", price: 20, stock: 3 }
-};
+import {loadInventory} from "./catalog.mjs";
 function localDateInBoston() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
@@ -79,32 +60,45 @@ export default async request => {
   const fulfillment = String(data.fulfillment || "");
   const pickupTime=String(data.pickupTime||"");
   if(["15:00","15:30","16:00","16:30"].includes(pickupTime))return reply({error:"That time is unavailable. Please choose another time."},400);
-  if(!/^(11|12|13|14|15|16|17|18):(00|30)$/.test(pickupTime)||pickupTime>(fulfillment==="delivery"?"17:00":"18:00"))return reply({error:"Choose an available pickup or delivery time."},400);
+  if(!/^(11|12|13|14|15|16|17|18):(00|30)$/.test(pickupTime)||pickupTime>"17:00")return reply({error:"Choose an available pickup or delivery time."},400);
   const deliveryCity = String(data.deliveryCity || "").trim().slice(0,80);
   const deliveryAddress = String(data.deliveryAddress || "").trim().slice(0,180);
   const items = Array.isArray(data.items) ? data.items : [];
-  if (!name || !phone || !/^\d{4}-\d{2}-\d{2}$/.test(pickupDate) || !["pickup","delivery"].includes(fulfillment) || !items.length || items.length > Object.keys(defaults).length) {
+  if (!name || !phone || !/^\d{4}-\d{2}-\d{2}$/.test(pickupDate) || !["pickup","delivery"].includes(fulfillment) || !items.length || items.length > 100) {
     return reply({ error: "Please enter your name, phone number, preferred date, fulfillment method, and at least one item." }, 400);
   }
   if (pickupDate < addDays(localDateInBoston(), 2)) return reply({ error: "Please choose a preferred date at least 2 days in advance." }, 400);
   if (fulfillment === "delivery" && (!deliveryCity || !deliveryAddress)) return reply({ error: "Please enter your delivery address and city or town." }, 400);
-  const store = getStore({name:"baked-by-netta-store",consistency:"strong"});
-  const saved = await store.get("inventory", { type: "json" });
+  const store = getStore({name:process.env.CONTEXT==="production"?"baked-by-netta-store":"baked-by-netta-test-store",consistency:"strong"});
+  const settings=await availabilitySettings(store);
+  if(vacationActive(settings)||blockedDate(settings,pickupDate)||blockedSlots(settings,pickupDate).includes(pickupTime))return reply({error:vacationActive(settings)?settings.message:"That date or time is unavailable."},409);
+  const defaults = await loadInventory(store);
+  const saved = defaults;
+  if(new Set(items.map(i=>String(i.id))).size!==items.length)return reply({error:"Duplicate cart items."},400);
   const cleanItems = []; let subtotal = 0;
   for (const requested of items) {
     const key = String(requested.id || ""), qty = Number(requested.quantity), product = defaults[key];
     const stock = Number(saved?.[key]?.stock ?? product?.stock ?? 0);
-    if (!product || !Number.isInteger(qty) || qty < 1 || qty > 20) return reply({ error: "One of the selected items is invalid." }, 400);
+    if (!product || product.hidden || !Number.isInteger(qty) || qty < 1 || qty > 20) return reply({ error: "One of the selected items is invalid." }, 400);
     if (stock < qty) return reply({ error: product.name + " does not have enough availability. Please update your cart." }, 409);
     cleanItems.push({ id:key, name:product.name, quantity:qty, unitPrice:product.price, lineTotal:product.price*qty });
     subtotal += product.price*qty;
   }
   const normalizedCity = deliveryCity.toLowerCase().replace(/\s+/g, " ").replace(/,\s*(ma|massachusetts)$/, "").trim();
-  const deliveryFee = fulfillment === "pickup" ? 0 : (normalizedCity === "methuen" || normalizedCity === "lawrence" ? 4 : null);
+  if (fulfillment === "delivery" && !["methuen", "lawrence"].includes(normalizedCity)) return reply({error:"Delivery is available only in Methuen and Lawrence, Massachusetts. Please choose pickup."},400);
+  const deliveryFee = fulfillment === "pickup" ? 0 : 4;
   const total = deliveryFee === null ? null : subtotal + deliveryFee;
-  const order = { id:randomUUID(), name, phone, email, notes, pickupDate, pickupTime, requestedDate:pickupDate, requestedTime:pickupTime, fulfillment, deliveryCity:fulfillment === "delivery" ? deliveryCity : "", deliveryAddress:fulfillment === "delivery" ? deliveryAddress : "", items:cleanItems, subtotal, deliveryFee, total, status:"New", createdAt:new Date().toISOString() };
+  const paymentMethod=String(data.paymentMethod||"Venmo");if(!["Venmo","PayPal","Stripe"].includes(paymentMethod))return reply({error:"Choose a payment method."},400);
+  const order = { paymentPreference:paymentMethod,id:randomUUID(), name, phone, email, notes, pickupDate, pickupTime, requestedDate:pickupDate, requestedTime:pickupTime, fulfillment, deliveryCity:fulfillment === "delivery" ? deliveryCity : "", deliveryAddress:fulfillment === "delivery" ? deliveryAddress : "", items:cleanItems, subtotal, deliveryFee, total, status:"New", createdAt:new Date().toISOString() };
   // Requests remain pending; inventory is not deducted until the owner confirms the order.
   if((await bookedTimes(store,pickupDate)).includes(pickupTime))return reply({error:"That time is already booked. Please choose another time."},409);
+  if(paymentMethod==="Stripe"){
+   const live=process.env.CONTEXT==="production";
+   if(live&&process.env.STRIPE_LIVE_ENABLED!=="true")return reply({error:"Card checkout is temporarily unavailable."},503);
+   if(!process.env.STRIPE_SECRET_KEY)return reply({error:"Card checkout is not configured."},503);
+   if(!(live?/^(sk|rk)_live_/:/^sk_test_/).test(process.env.STRIPE_SECRET_KEY||""))return reply({error:"Card checkout key does not match deployment mode."},503);
+   try{const origin=new URL(request.url).origin;const session=await stripeCheckout(order,origin);order.stripeSessionId=session.id;order.stripeExpiresAt=session.expires_at;order.payment={status:"Unpaid",method:"Stripe",amount:0};await store.setJSON("order-"+order.id+".json",order);return reply({ok:true,orderId:order.id,checkoutUrl:session.url},201);}catch(e){return reply({error:!live&&e.safeDiagnostic?e.message:"Card checkout failed ("+(e.name==="TimeoutError"?"Stripe request timed out":e.name==="TypeError"?"network or request error":"session or order storage error") +")."},503);}
+  }
   await store.setJSON("order-" + order.id + ".json", order);
   const [emailStatus]=await Promise.all([sendOrderEmail(order,"New"),notifyOwner(order)]);
   const message = deliveryFee === null

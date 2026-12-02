@@ -6,7 +6,7 @@ export default async (request) => {
   }
 
   try {
-    const store = getStore("baked-by-netta-reviews");
+    const store = getStore(process.env.CONTEXT==="production"?"baked-by-netta-reviews":"baked-by-netta-reviews-test");
     const { blobs } = await store.list({ prefix: "review-" });
     const reviews = [];
 

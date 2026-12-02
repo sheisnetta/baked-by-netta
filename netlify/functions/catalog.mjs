@@ -1,0 +1,32 @@
+const seed=[
+  {id:"chocchip4",name:"Chocolate Chip Cookie",size:"4 cookies",price:6,group:"cookie"},
+  {id:"chocchip6",name:"Chocolate Chip Cookie",size:"6 cookies",price:9,group:"cookie"},
+  {id:"chocchip12",name:"Chocolate Chip Cookie",size:"12 cookies",price:16,group:"cookie"},
+  {id:"sugar4",name:"Sugar Cookie",size:"4 cookies",price:6,group:"cookie"},
+  {id:"sugar6",name:"Sugar Cookie",size:"6 cookies",price:9,group:"cookie"},
+  {id:"sugar12",name:"Sugar Cookie",size:"12 cookies",price:16,group:"cookie"},
+  {id:"churro4",name:"Churro Cookie",size:"4 cookies",price:6,group:"cookie"},
+  {id:"churro6",name:"Churro Cookie",size:"6 cookies",price:9,group:"cookie"},
+  {id:"churro12",name:"Churro Cookie",size:"12 cookies",price:16,group:"cookie"},
+  {id:"coffeecake4",name:"Coffee Cake Cookie",size:"4 cookies",price:7,group:"cookie"},
+  {id:"coffeecake6",name:"Coffee Cake Cookie",size:"6 cookies",price:10,group:"cookie"},
+  {id:"coffeecake12",name:"Coffee Cake Cookie",size:"12 cookies",price:17,group:"cookie"},
+  {id:"classic2",name:"Classic Cinnamon Roll",size:"2 rolls",price:9,group:"roll"},
+  {id:"classic4",name:"Classic Cinnamon Roll",size:"4 rolls",price:18,group:"roll"},
+  {id:"biscoff2",name:"Biscoff Cinnamon Roll",size:"2 rolls",price:12,group:"roll"},
+  {id:"biscoff4",name:"Biscoff Cinnamon Roll",size:"4 rolls",price:19,group:"roll"},
+  {id:"cupbiscoff4",name:"Biscoff Cupcake",size:"4 cupcakes",price:14,group:"cupcake"},
+  {id:"cupbiscoff6",name:"Biscoff Cupcake",size:"6 cupcakes",price:20,group:"cupcake"},
+  {id:"cupbanana4",name:"Banana Pudding Cupcake",size:"4 cupcakes",price:14,group:"cupcake"},
+  {id:"cupbanana6",name:"Banana Pudding Cupcake",size:"6 cupcakes",price:20,group:"cupcake"}
+ ];
+
+export const defaults=Object.fromEntries(seed.map(p=>[p.id,{...p,productName:p.name,name:p.name+" — "+p.size,description:"",hidden:false,stock:p.group==="cupcake"?3:0}]));
+export async function loadCatalog(store){
+ const saved=await store.get("catalog",{type:"json"});
+ return {...defaults,...(saved||{})};
+}
+export async function loadInventory(store){
+ const catalog=await loadCatalog(store),saved=await store.get("inventory",{type:"json"});
+ return Object.fromEntries(Object.entries(catalog).map(([id,p])=>[id,{...p,stock:Number.isInteger(saved?.[id]?.stock)&&saved[id].stock>=0?saved[id].stock:p.stock}]));
+}

@@ -1,28 +1,8 @@
+import {availabilitySettings,vacationActive,blockedDate,blockedSlots} from "./availability-settings.mjs";
 import {bookedTimes} from "./get-availability.mjs";
 import { getStore } from "@netlify/blobs";
 const reply=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store"}});
-const defaults = {
-  chocchip4: { name: "Chocolate Chip Cookie — 4 cookies", price: 6, stock: 0 },
-  chocchip6: { name: "Chocolate Chip Cookie — 6 cookies", price: 9, stock: 0 },
-  chocchip12: { name: "Chocolate Chip Cookie — 12 cookies", price: 16, stock: 0 },
-  sugar4: { name: "Sugar Cookie — 4 cookies", price: 6, stock: 0 },
-  sugar6: { name: "Sugar Cookie — 6 cookies", price: 9, stock: 0 },
-  sugar12: { name: "Sugar Cookie — 12 cookies", price: 16, stock: 0 },
-  churro4: { name: "Churro Cookie — 4 cookies", price: 6, stock: 0 },
-  churro6: { name: "Churro Cookie — 6 cookies", price: 9, stock: 0 },
-  churro12: { name: "Churro Cookie — 12 cookies", price: 16, stock: 0 },
-  coffeecake4: { name: "Coffee Cake Cookie — 4 cookies", price: 7, stock: 0 },
-  coffeecake6: { name: "Coffee Cake Cookie — 6 cookies", price: 10, stock: 0 },
-  coffeecake12: { name: "Coffee Cake Cookie — 12 cookies", price: 17, stock: 0 },
-  classic2: { name: "Classic Cinnamon Roll — 2 rolls", price: 9, stock: 0 },
-  classic4: { name: "Classic Cinnamon Roll — 4 rolls", price: 18, stock: 0 },
-  biscoff2: { name: "Biscoff Cinnamon Roll — 2 rolls", price: 12, stock: 0 },
-  biscoff4: { name: "Biscoff Cinnamon Roll — 4 rolls", price: 19, stock: 0 },
-  cupbiscoff4: { name: "Biscoff Cupcake — 4 cupcakes", price: 14, stock: 3 },
-  cupbiscoff6: { name: "Biscoff Cupcake — 6 cupcakes", price: 20, stock: 3 },
-  cupbanana4: { name: "Banana Pudding Cupcake — 4 cupcakes", price: 14, stock: 3 },
-  cupbanana6: { name: "Banana Pudding Cupcake — 6 cupcakes", price: 20, stock: 3 }
-};
+import {loadCatalog,loadInventory} from "./catalog.mjs";
 function authorized(request) { const secret=process.env.ADMIN_PASSWORD; return Boolean(secret && request.headers.get("authorization")==="Bearer "+secret); }
 
 function displayTime(t){if(!t)return "To be arranged";const [h,m]=t.split(":").map(Number);return (h%12||12)+":"+String(m).padStart(2,"0")+" "+(h>=12?"PM":"AM");}
@@ -41,8 +21,8 @@ async function sendOrderEmail(order,status){
  const details=["Order number: "+order.id,(order.status==="New"?"Preferred schedule: ":"Scheduled date/time: ")+order.pickupDate+" at "+displayTime(order.pickupTime),"Method: "+(order.fulfillment==="delivery"?"Local delivery":"Pickup"),...(order.items||[]).map(i=>i.name+" × "+i.quantity),order.total==null?"Subtotal: "+money(order.subtotal)+" (delivery fee to be confirmed)":"Total: "+money(order.total)];
  const venmo="https://www.venmo.com/u/BakedByNetta_",paypal="https://www.paypal.me/Robynettaa";
  const paymentMessage=order.total==null?"PAYMENT REQUIRED: Please wait for me to confirm your final total, including delivery, before submitting full payment via Venmo or PayPal.":"PAYMENT REQUIRED: Please submit your full payment of "+money(order.total)+" via Venmo or PayPal to secure your preorder.";
- const paymentHtml=status==="Confirmed"?'<div style="margin:20px 0;text-align:center"><p><strong>'+esc(paymentMessage)+'</strong></p><a href="'+venmo+'" style="display:inline-block;background:#008cff;color:white;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:bold;margin:4px">Pay with Venmo</a> <a href="'+paypal+'" style="display:inline-block;background:#ffc439;color:#003087;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:bold;margin:4px">Pay with PayPal</a></div>':"";
- const paymentText=status==="Confirmed"?"\n\n"+paymentMessage+"\nVenmo: "+venmo+"\nPayPal: "+paypal:"";
+ const paymentHtml=status==="Confirmed"&&order.payment?.status!=="Paid"?'<div style="margin:20px 0;text-align:center"><p><strong>'+esc(paymentMessage)+'</strong></p><a href="'+venmo+'" style="display:inline-block;background:#008cff;color:white;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:bold;margin:4px">Pay with Venmo</a> <a href="'+paypal+'" style="display:inline-block;background:#ffc439;color:#003087;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:bold;margin:4px">Pay with PayPal</a></div>':"";
+ const paymentText=status==="Confirmed"&&order.payment?.status!=="Paid"?"\n\n"+paymentMessage+"\nVenmo: "+venmo+"\nPayPal: "+paypal:"";
  const html='<div style="font-family:Arial,sans-serif;background:#fff7fa;padding:20px;color:#49343d"><div style="max-width:560px;margin:auto;background:white;border:1px solid #d8c3a0;border-radius:12px;padding:24px"><h1 style="color:#a66b82;text-align:center;font-family:Georgia,serif">Baked By Netta ♡</h1><p>Hi '+esc(first)+',</p><p>'+esc(message)+'</p><div style="background:#faedf2;padding:12px;border-radius:8px">'+details.map(d=>'<p>'+esc(d)+'</p>').join("")+'</div>'+paymentHtml+'<p><a href="https://bakedbynetta.co" style="color:#865265">'+(status==="Completed"?"Leave a review":"Visit my website")+'</a></p><p>With love,<br>Baked By Netta ♡</p></div></div>';
  if(!process.env.RESEND_API_KEY)return "failed";
  const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"order-"+order.id+"-"+status},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[order.email],subject,html,text:"Hi "+first+",\n\n"+message+"\n\n"+details.join("\n")+paymentText+"\n\nhttps://bakedbynetta.co\n\nWith love,\nBaked By Netta ♡"}),signal:AbortSignal.timeout(5000)});
@@ -52,14 +32,14 @@ async function sendOrderEmail(order,status){
 
 export default async request => {
  if(!authorized(request)) return reply({error:"Unauthorized. Check the owner password."},401);
- const store=getStore({name:"baked-by-netta-store",consistency:"strong"});
+ const store=getStore({name:process.env.CONTEXT==="production"?"baked-by-netta-store":"baked-by-netta-test-store",consistency:"strong"});
+ const defaults=await loadCatalog(store);
  if(request.method==="GET"){
   const {blobs=[]}=await store.list({prefix:"order-"}),orders=[];
   for(const blob of blobs){const item=await store.get(blob.key,{type:"json"});if(item)orders.push(item);}
   orders.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
-  const saved=await store.get("inventory",{type:"json"});
-  const inventory=Object.fromEntries(Object.entries(defaults).map(([id,p])=>[id,{...p,stock:Number.isInteger(Number(saved?.[id]?.stock))&&Number(saved[id].stock)>=0?Number(saved[id].stock):p.stock}]));
-  return reply({orders,inventory});
+  const inventory=await loadInventory(store);
+  return reply({orders,inventory,availability:await availabilitySettings(store),recipes:await store.get("recipes",{type:"json"})||{}});
  }
  if(request.method==="POST"){
   let data;try{data=await request.json();}catch{return reply({error:"Invalid request."},400);}
@@ -69,6 +49,26 @@ export default async request => {
    const order={id:"TEST-"+crypto.randomUUID(),name:"Sample Customer",email,pickupDate:new Date().toISOString().slice(0,10),fulfillment:"pickup",items:[{name:"Chocolate Chip Cookie — 4 cookies",quantity:1}],subtotal:6,total:6};
    const emailStatus=await sendOrderEmail(order,status);
    return reply({ok:emailStatus==="sent",emailStatus,error:emailStatus==="sent"?undefined:"Test email failed. Check Resend logs and API key."},emailStatus==="sent"?200:502);
+  }
+  if(data.action==="recipe"){
+   const recipes=await store.get("recipes",{type:"json"})||{},id=String(data.id||crypto.randomUUID());
+   if(!/^[a-zA-Z0-9-]{1,80}$/.test(id))return reply({error:"Invalid recipe ID."},400);
+   if(data.remove===true){delete recipes[id];await store.setJSON("recipes",recipes);return reply({ok:true});}
+   const p=data.recipe;
+   if(!p||typeof p.name!=="string"||!p.name.trim()||p.name.length>120||!Number.isFinite(p.yield)||p.yield<=0||p.yield>10000||!Array.isArray(p.ingredients)||!p.ingredients.length||p.ingredients.length>100||!p.ingredients.every(i=>i&&typeof i.name==="string"&&i.name.trim()&&i.name.length<=120&&Number.isFinite(i.amount)&&i.amount>0&&["g","oz","cup","tbsp","tsp","ml","each","stick"].includes(i.unit))||typeof p.notes!=="string"||p.notes.length>10000)return reply({error:"Invalid recipe."},400);
+   recipes[id]=p;await store.setJSON("recipes",recipes);return reply({ok:true,id});
+  }
+  if(data.action==="availability"){
+   const s=data.settings,date=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+   if(!s||typeof s.vacation!=="boolean"||!(s.until===""||date(s.until))||typeof s.message!=="string"||s.message.length>500||!Array.isArray(s.ranges)||s.ranges.length>365||!s.ranges.every(r=>r&&date(r.start)&&date(r.end)&&r.start<=r.end)||!Array.isArray(s.times)||s.times.length>1000||!s.times.every(t=>t&&date(t.date)&&/^(11|12|13|14|15|16|17|18):(00|30)$/.test(t.time)&&t.time<="18:00"))return reply({error:"Invalid availability settings."},400);
+   await store.setJSON("availability-settings",s);return reply({ok:true});
+  }
+  if(data.action==="catalog"){
+   const id=String(data.id||crypto.randomUUID()),productName=String(data.productName||"").trim(),size=String(data.size||"").trim(),group=String(data.group||""),description=String(data.description||"").trim(),price=Number(data.price);
+   if(!/^[a-zA-Z0-9-]{1,80}$/.test(id)||!productName||productName.length>100||!size||size.length>60||!["cookie","roll","cupcake"].includes(group)||description.length>1000||!Number.isFinite(price)||price<=0||price>10000||Math.abs(price*100-Math.round(price*100))>0.00001||typeof data.hidden!=="boolean")return reply({error:"Invalid product details."},400);
+   const saved=await store.get("catalog",{type:"json"})||{};
+   saved[id]={id,productName,name:productName+" — "+size,size,group,description,price,hidden:data.hidden,stock:defaults[id]?.stock??0};
+   await store.setJSON("catalog",saved);return reply({ok:true,id});
   }
   if(data.action==="inventory"){
    const current=await store.get("inventory",{type:"json"})||{},id=String(data.id||""),stock=Number(data.stock);
@@ -80,6 +80,7 @@ export default async request => {
    if(!/^[0-9a-f-]{36}$/i.test(id)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)return reply({error:"Invalid schedule."},400);
    const key="order-"+id+".json",order=await store.get(key,{type:"json"});if(!order)return reply({error:"Order not found."},404);
    if(order.pickupDate===date&&order.pickupTime===time)return reply({ok:true,emailStatus:"skipped"});
+   if(!/^(11|12|13|14|15|16|17):(00|30)$/.test(time)||time>"17:00")return reply({error:"Choose a time between 11 AM and 5 PM in 30-minute intervals."},400);
    if(order.status!=="Cancelled"&&(await bookedTimes(store,date,id)).includes(time))return reply({error:"That time is already booked."},409);
    const old=order.pickupDate+" at "+displayTime(order.pickupTime);order.requestedDate??=order.pickupDate;order.requestedTime??=order.pickupTime||null;order.pickupDate=date;order.pickupTime=time;await store.setJSON(key,order);
    let emailStatus="skipped";if(order.email){try{const method=order.fulfillment==="delivery"?"delivery":"pickup";const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"schedule-"+id+"-"+crypto.randomUUID()},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[order.email],subject:"Your "+method+" schedule has been updated ♡",text:"Hi "+order.name.split(" ")[0]+",\n\nYour "+method+" schedule has been updated.\nPrevious: "+old+"\nUpdated: "+date+" at "+displayTime(time)+" (Eastern time)\n\nIf this time does not work for you, please let me know. Thank you for supporting Baked By Netta! ♡"}),signal:AbortSignal.timeout(5000)});emailStatus=response.ok?"sent":"failed";}catch{emailStatus="failed";}}
@@ -91,6 +92,7 @@ export default async request => {
    const key="order-"+id+".json",order=await store.get(key,{type:"json"});if(!order)return reply({error:"Order not found."},404);
    const cents=Math.round(amount*100),total=order.total==null?null:Math.round(Number(order.total)*100);
    if((["Unpaid","Refunded"].includes(status)&&cents!==0)||(status==="Paid"&&(total===null||cents!==total||!method))||(status==="Partially Paid"&&(cents<=0||(total!==null&&cents>=total)||!method)))return reply({error:"Payment status and amount must agree with the order total. Refunded and unpaid orders must have zero net received."},400);
+   if(order.stripeSessionId)return reply({error:"Stripe payments are verified automatically. Manage refunds in Stripe."},409);
    const previous=order.payment||{},changed=previous.status!==status||previous.amount!==amount||previous.method!==method;
    order.payment={status,method,amount:cents/100,receivedAt:cents>0?(changed?new Date().toISOString():previous.receivedAt||new Date().toISOString()):null,updatedAt:new Date().toISOString()};
    await store.setJSON(key,order);
@@ -108,6 +110,7 @@ export default async request => {
    if(!/^[0-9a-f-]{36}$/i.test(id)||typeof data.restoreStock!=="boolean")return reply({error:"Invalid deletion request."},400);
    const key="order-"+id+".json",order=await store.get(key,{type:"json"});
    if(!order)return reply({error:"Order not found. Refresh the dashboard."},404);
+   if(order.stripeSessionId&&order.payment?.status!=="Refunded")return reply({error:"Stripe orders must be reconciled before deletion."},409);
    if(data.restoreStock&&order.stockDeducted){
     const current=await store.get("inventory",{type:"json"})||{},needed={};
     for(const item of order.items||[]){const qty=Number(item.quantity);if(!Object.hasOwn(defaults,item.id)||!Number.isInteger(qty)||qty<1)return reply({error:"Invalid order item."},400);needed[item.id]=(needed[item.id]||0)+qty;}
@@ -123,8 +126,9 @@ export default async request => {
    if(!["New","Contacted","Confirmed","Completed","Cancelled"].includes(status))return reply({error:"Invalid order status."},400);
    const key="order-"+id+".json",order=await store.get(key,{type:"json"});if(!order)return reply({error:"Order not found."},404);
    if(status!=="Cancelled"&&order.pickupTime&&(await bookedTimes(store,order.pickupDate,id)).includes(order.pickupTime))return reply({error:"That time is already booked. Reschedule this order first."},409);
+   if(order.stripeSessionId&&["Confirmed","Completed"].includes(status)&&order.payment?.status!=="Paid")return reply({error:"Card payment must be verified before confirming or completing this order."},409);
    // Deduct each order once, including previously confirmed orders without a deduction marker.
-   if(status==="Confirmed" && !order.stockDeducted){
+   if(["Confirmed","Completed"].includes(status) && !order.stockDeducted){
     const current=await store.get("inventory",{type:"json"})||{},needed={};
     for(const item of order.items||[]){const qty=Number(item.quantity);if(!defaults[item.id]||!Number.isInteger(qty)||qty<1)return reply({error:"Invalid order item."},400);needed[item.id]=(needed[item.id]||0)+qty;}
     for(const [id,qty] of Object.entries(needed)){if(Number(current[id]?.stock??defaults[id].stock)<qty)return reply({error:defaults[id].name+" has insufficient stock."},409);}

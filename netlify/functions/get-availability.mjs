@@ -1,13 +1,22 @@
+import {availabilitySettings,vacationActive,blockedDate,blockedSlots} from "./availability-settings.mjs";
 import {getStore} from "@netlify/blobs";
 export async function bookedTimes(store,date,exclude=""){
  const times=new Set();
  const {blobs=[]}=await store.list({prefix:"order-"});
- for(const blob of blobs){const o=await store.get(blob.key,{type:"json"});if(o&&o.id!==exclude&&o.status!=="Cancelled"&&o.pickupDate===date&&o.pickupTime)times.add(o.pickupTime);}
+ for(const blob of blobs){const o=await store.get(blob.key,{type:"json"});if(!o||o.id===exclude||o.status==="Cancelled"||o.pickupDate!==date||!o.pickupTime)continue;
+ if(o.stripeSessionId&&o.payment?.status==="Unpaid"){
+ if(["Expired","Failed"].includes(o.payment.checkoutStatus))continue;
+ const due=o.stripeExpiresAt?o.stripeExpiresAt*1000:Date.parse(o.createdAt)+1800000;
+ if(Date.now()>=due&&(process.env.CONTEXT==="production"?/^(sk|rk)_live_/:/^sk_test_/).test(process.env.STRIPE_SECRET_KEY||"")){
+ try{const r=await fetch("https://api.stripe.com/v1/checkout/sessions/"+encodeURIComponent(o.stripeSessionId),{headers:{Authorization:"Bearer "+process.env.STRIPE_SECRET_KEY},signal:AbortSignal.timeout(3000)});if(r.ok){const s=await r.json();if(s.id===o.stripeSessionId&&s.metadata?.order_id===o.id&&s.status==="expired"&&s.payment_status==="unpaid")continue;}}catch{}
+ }
+ }
+ times.add(o.pickupTime);}
  return [...times].sort();
 }
 export default async function(request){
  const date=new URL(request.url).searchParams.get("date")||"";
  const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
  if(request.method!=="GET"||!/^\d{4}-\d{2}-\d{2}$/.test(date))return reply({error:"Choose a date."},400);
- try{return reply({booked:await bookedTimes(getStore({name:"baked-by-netta-store",consistency:"strong"}),date)});}catch{return reply({error:"Availability temporarily unavailable."},503);}
+ try{const store=getStore({name:process.env.CONTEXT==="production"?"baked-by-netta-store":"baked-by-netta-test-store",consistency:"strong"}),s=await availabilitySettings(store);return reply({booked:[...new Set([...await bookedTimes(store,date),...blockedSlots(s,date)])],closed:vacationActive(s)||blockedDate(s,date),message:vacationActive(s)?s.message:"This date is unavailable."});}catch{return reply({error:"Availability temporarily unavailable."},503);}
 }

@@ -155,7 +155,7 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
 </head><body><div class="wrap">
 <div class="topline">♡ &nbsp; SWEET TREATS. BIG LOVE. &nbsp; ♡</div>
 <header><div class="kicker">Small-batch homemade treats</div><h1>Baked By Netta</h1><p class="tag">A little sweetness in every bite</p></header>
-<nav><a href="#home">Home</a><a href="#menu">Menu</a><a href="#preorder">Preorder / Cart</a><a href="#payment">Payments</a><a href="#reviews">Reviews</a></nav>
+<nav><a href="#home">Home</a><a href="#menu">Menu</a><a href="#preorder">Preorder / Cart</a><a href="#payment">Payments</a><a href="#reviews">Reviews</a></nav><aside id="vacation-banner" hidden role="status" style="background:#f5dce5;color:#63394b;text-align:center;padding:24px 16px;border-bottom:2px solid #c49c66"><strong style="font-size:1.35rem">♡ Taking a little baking break ♡</strong><p id="vacation-message" style="margin:10px auto;max-width:650px"></p><p id="vacation-until"></p><strong>Preorders are temporarily closed. Feel free to browse our menu!</strong></aside>
 <section class="intro" id="home"><div class="hero-art cookie-photo"><img src="./IMG_8599.jpeg" alt="Baked By Netta Coffee Cake Cookie"></div><div class="hero-copy"><h2>A Little<br>Something Sweet</h2><p>Small-batch favorites for your sweetest moments.</p><a class="btn primary" href="#menu">Shop the Menu</a></div></section>
 <section class="menu" id="menu"><h2 class="section-title">♡ Menu ♡</h2><div class="menu-accordions">
 <details><summary>Cookies</summary><div class="menu-detail">
@@ -187,13 +187,13 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
 </div>
 <div id="delivery-fields" hidden>
 <label for="delivery-address">Delivery address</label><input id="delivery-address" name="deliveryAddress" autocomplete="street-address" maxlength="180">
-<label for="delivery-city">City / town</label><input id="delivery-city" name="deliveryCity" autocomplete="address-level2" maxlength="80">
-<p class="small">Methuen and Lawrence delivery is $4. Delivery fees for surrounding cities vary by location and will be confirmed with you.</p>
+<label for="delivery-city">City / town</label><select id="delivery-city" name="deliveryCity" autocomplete="address-level2"><option value="">Choose your city</option><option value="Methuen">Methuen, MA</option><option value="Lawrence">Lawrence, MA</option></select>
+<p class="small">Delivery is $4 and available only in Methuen and Lawrence, Massachusetts. Outside these cities, please choose pickup.</p>
 </div>
 <label for="pickup-date">Preferred pickup or delivery date (at least 2 days in advance)</label><input id="pickup-date" name="pickupDate" type="date" required><label for="pickup-time">Preferred time (subject to confirmation)</label><select id="pickup-time" name="pickupTime" required><option value="">Choose a time</option></select>
 <label for="order-notes">Order notes (optional)</label><textarea id="order-notes" name="notes" maxlength="1000" placeholder="Flavors or other details…"></textarea>
-<div class="checkout-note"><strong>Order Confirmation:</strong> I will contact you within 24 hours regarding your order. Your order and preferred date are not confirmed until I contact you. Please wait for me to confirm availability and pickup or delivery details before considering your order finalized. No payment is collected when you submit this request.</div>
-<p style="font-size:.85rem;text-align:center;margin:16px 0">Please review the <a href="#allergy-policy" data-policy="allergy-policy">food allergy notice</a> and <a href="#refund-policy" data-policy="refund-policy">cancellation &amp; refund policy</a> before ordering.</p><div style="text-align:center"><button class="cart-button" id="place-order" type="submit">♡ Submit Preorder ♡</button></div>
+<div class="checkout-note"><strong>Order Confirmation:</strong> I will contact you within 24 hours regarding your order. Your order and preferred date are not confirmed until I contact you. Please wait for me to confirm availability and pickup or delivery details before considering your order finalized. Venmo and PayPal payments are collected after confirmation. Card payments are collected securely at checkout.</div>
+<label for="payment-method">Payment preference</label><select id="payment-method" name="paymentMethod"><option value="Venmo">Venmo — after confirmation</option><option value="PayPal">PayPal — after confirmation</option><option value="Stripe" disabled hidden>Card / Apple Pay / Google Pay (when available)</option></select><p style="font-size:.85rem;text-align:center;margin:16px 0">Please review the <a href="#allergy-policy" data-policy="allergy-policy">food allergy notice</a> and <a href="#refund-policy" data-policy="refund-policy">cancellation &amp; refund policy</a> before ordering.</p><div style="text-align:center"><button class="cart-button" id="place-order" type="submit">♡ Submit Preorder ♡</button></div>
 <p id="preorder-status" role="status" aria-live="polite"></p>
 </form>
 
@@ -295,30 +295,10 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
 </script>
 <script>
 (() => {
- const products=[
-  {id:"chocchip4",name:"Chocolate Chip Cookie",size:"4 cookies",price:6,group:"cookie"},
-  {id:"chocchip6",name:"Chocolate Chip Cookie",size:"6 cookies",price:9,group:"cookie"},
-  {id:"chocchip12",name:"Chocolate Chip Cookie",size:"12 cookies",price:16,group:"cookie"},
-  {id:"sugar4",name:"Sugar Cookie",size:"4 cookies",price:6,group:"cookie"},
-  {id:"sugar6",name:"Sugar Cookie",size:"6 cookies",price:9,group:"cookie"},
-  {id:"sugar12",name:"Sugar Cookie",size:"12 cookies",price:16,group:"cookie"},
-  {id:"churro4",name:"Churro Cookie",size:"4 cookies",price:6,group:"cookie"},
-  {id:"churro6",name:"Churro Cookie",size:"6 cookies",price:9,group:"cookie"},
-  {id:"churro12",name:"Churro Cookie",size:"12 cookies",price:16,group:"cookie"},
-  {id:"coffeecake4",name:"Coffee Cake Cookie",size:"4 cookies",price:7,group:"cookie"},
-  {id:"coffeecake6",name:"Coffee Cake Cookie",size:"6 cookies",price:10,group:"cookie"},
-  {id:"coffeecake12",name:"Coffee Cake Cookie",size:"12 cookies",price:17,group:"cookie"},
-  {id:"classic2",name:"Classic Cinnamon Roll",size:"2 rolls",price:9,group:"roll"},
-  {id:"classic4",name:"Classic Cinnamon Roll",size:"4 rolls",price:18,group:"roll"},
-  {id:"biscoff2",name:"Biscoff Cinnamon Roll",size:"2 rolls",price:12,group:"roll"},
-  {id:"biscoff4",name:"Biscoff Cinnamon Roll",size:"4 rolls",price:19,group:"roll"},
-  {id:"cupbiscoff4",name:"Biscoff Cupcake",size:"4 cupcakes",price:14,group:"cupcake"},
-  {id:"cupbiscoff6",name:"Biscoff Cupcake",size:"6 cupcakes",price:20,group:"cupcake"},
-  {id:"cupbanana4",name:"Banana Pudding Cupcake",size:"4 cupcakes",price:14,group:"cupcake"},
-  {id:"cupbanana6",name:"Banana Pudding Cupcake",size:"6 cupcakes",price:20,group:"cupcake"}
- ];
+ let products=[];
  const cart={};let inventory={};
  const cookieList=document.getElementById("cookie-products"),rollList=document.getElementById("roll-products");
+ let vacationClosed=false;
  const cartItems=document.getElementById("cart-items"),totalEl=document.getElementById("cart-total"),status=document.getElementById("preorder-status");
  const form=document.getElementById("preorder-form"),submit=document.getElementById("place-order");
  const money=n=>"$"+Number(n).toFixed(2);
@@ -328,13 +308,16 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
  function enforceDate(){dateInput.min=minimumDate();if(dateInput.value && dateInput.value<dateInput.min){dateInput.value="";dateWarning.textContent="Please choose a date at least 2 days in advance. Earliest available: "+dateInput.min+".";}else if(dateInput.value){dateWarning.textContent="";}}
  dateInput.addEventListener("input",enforceDate);dateInput.addEventListener("change",enforceDate);dateInput.addEventListener("focus",()=>{dateInput.min=minimumDate();});
  const deliveryFields=document.getElementById("delivery-fields"),deliveryAddress=document.getElementById("delivery-address"),deliveryCity=document.getElementById("delivery-city");
- const timeInput=document.getElementById("pickup-time");let timeRequest=0;async function fillTimes(){const seq=++timeRequest,old=timeInput.value,date=dateInput.value;timeInput.replaceChildren(new Option(date?"Checking availability…":"Choose a date first",""));timeInput.disabled=true;if(!date)return;try{const r=await fetch("/.netlify/functions/get-availability?date="+encodeURIComponent(date),{cache:"no-store"}),data=await r.json();if(seq!==timeRequest)return;if(!r.ok||!Array.isArray(data.booked))throw Error();timeInput.replaceChildren(new Option("Choose a time",""));for(let m=660;m<=(form.elements.fulfillment.value==="delivery"?1020:1080);m+=30){if(m>=900&&m<1020)continue;const h=Math.floor(m/60),v=String(h).padStart(2,"0")+":"+String(m%60).padStart(2,"0"),taken=data.booked.includes(v),opt=new Option((h%12||12)+":"+v.slice(3)+" "+(h>=12?"PM":"AM")+(taken?" — Booked":""),v);opt.disabled=taken;timeInput.add(opt);}timeInput.value=data.booked.includes(old)?"":old;if(!timeInput.value)timeInput.value="";timeInput.disabled=false;}catch{if(seq===timeRequest)timeInput.replaceChildren(new Option("Unable to check — select date again",""));}}dateInput.addEventListener("change",fillTimes);dateInput.addEventListener("focus",fillTimes);fillTimes();
+ const timeInput=document.getElementById("pickup-time");let timeRequest=0;async function fillTimes(){const seq=++timeRequest,old=timeInput.value,date=dateInput.value;timeInput.replaceChildren(new Option(date?"Checking availability…":"Choose a date first",""));timeInput.disabled=true;if(!date)return;try{const r=await fetch("/.netlify/functions/get-availability?date="+encodeURIComponent(date),{cache:"no-store"}),data=await r.json();if(seq!==timeRequest)return;if(!r.ok||!Array.isArray(data.booked))throw Error();if(data.closed){timeInput.replaceChildren(new Option(data.message||"This date is unavailable.",""));return;}timeInput.replaceChildren(new Option("Choose a time",""));for(let m=660;m<=1020;m+=30){if(m>=900&&m<1020)continue;const h=Math.floor(m/60),v=String(h).padStart(2,"0")+":"+String(m%60).padStart(2,"0"),taken=data.booked.includes(v),opt=new Option((h%12||12)+":"+v.slice(3)+" "+(h>=12?"PM":"AM")+(taken?" — Booked":""),v);opt.disabled=taken;timeInput.add(opt);}timeInput.value=data.booked.includes(old)?"":old;if(!timeInput.value)timeInput.value="";timeInput.disabled=false;}catch{if(seq===timeRequest)timeInput.replaceChildren(new Option("Unable to check — select date again",""));}}dateInput.addEventListener("change",fillTimes);dateInput.addEventListener("focus",fillTimes);fillTimes();
  form.querySelectorAll('input[name="fulfillment"]').forEach(r=>r.addEventListener("change",()=>{
   const delivery=form.elements.fulfillment.value==="delivery";deliveryFields.hidden=!delivery;deliveryAddress.required=delivery;deliveryCity.required=delivery;fillTimes();renderCart();
  }));
  function cartSubtotal(){return products.reduce((sum,p)=>sum+(cart[p.id]||0)*p.price,0);}
  function feePreview(){if(form.elements.fulfillment.value!=="delivery")return 0;const city=deliveryCity.value.trim().toLowerCase().replace(/,\s*(ma|massachusetts)$/,"").trim();return city==="methuen"||city==="lawrence"?4:null;}
  function renderProducts(){
+  const menuLists=document.querySelectorAll("#menu .menu-detail");
+  ["cookie","roll","cupcake"].forEach((group,i)=>{const list=menuLists[i];if(!list)return;list.replaceChildren();for(const name of new Set(products.filter(p=>p.group===group).map(p=>p.name))){const row=document.createElement("div");row.className="price-row";const label=document.createElement("span");label.textContent=name;row.append(label);if(vacationClosed){const prices=document.createElement("span");prices.style.cssText="display:block;text-align:right;white-space:pre-line";prices.textContent=products.filter(p=>p.group===group&&p.name===name).map(p=>p.size+" — "+money(p.price)).join("\n");row.append(prices);}list.append(row);}});
+
   for(const [list,group] of [[cookieList,"cookie"],[rollList,"roll"],[document.getElementById("cupcake-products"),"cupcake"]]){
    list.replaceChildren();
    const grouped=[...new Set(products.filter(p=>p.group===group).map(p=>p.name))];
@@ -363,15 +346,15 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
   if(!count)cartItems.textContent="Your cart is empty.";
   totalEl.textContent=money(cartSubtotal());
   const fee=feePreview(),note=document.getElementById("delivery-total-note");document.getElementById("checkout-total").textContent=fee===null?money(cartSubtotal())+" + delivery fee":money(cartSubtotal()+fee);
-  note.textContent=form.elements.fulfillment.value!=="delivery"?"Pickup selected — no delivery fee.":fee===4?"Delivery fee: $4.00":"Delivery fee varies by city and will be confirmed. Current subtotal: "+money(cartSubtotal());
+  note.textContent=form.elements.fulfillment.value!=="delivery"?"Pickup selected — no delivery fee.":fee===4?"Delivery fee: $4.00":"Select Methuen or Lawrence for delivery. Current subtotal: "+money(cartSubtotal());
   renderProducts();
  }
  deliveryCity.addEventListener("input",renderCart);
  async function loadInventory(){
-  try{const r=await fetch("/.netlify/functions/get-inventory",{cache:"no-store"});const data=await r.json();if(!r.ok)throw new Error();inventory=data.inventory||{};renderProducts();renderCart();}
+  try{const r=await fetch("/.netlify/functions/get-inventory",{cache:"no-store"});const data=await r.json();if(!r.ok)throw new Error();const paymentSelect=document.getElementById("payment-method"),cardOption=paymentSelect.querySelector('option[value="Stripe"]');cardOption.disabled=!data.cardEnabled;cardOption.hidden=!data.cardEnabled;if(!data.cardEnabled&&paymentSelect.value==="Stripe")paymentSelect.value="Venmo";vacationClosed=!!data.vacation?.active;document.getElementById("vacation-banner").hidden=!vacationClosed;document.getElementById("vacation-message").textContent=data.vacation?.message||"";document.getElementById("vacation-until").textContent=data.vacation?.until?"Closed through "+new Date(data.vacation.until+"T12:00:00").toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"}):"";document.getElementById("preorder").hidden=vacationClosed;document.getElementById("preorder").style.display=vacationClosed?"none":"";document.querySelector('nav a[href="#preorder"]').hidden=vacationClosed;inventory=data.inventory||{};products=Object.entries(inventory).map(([id,p])=>({id,name:p.productName,size:p.size,price:p.price,group:p.group,description:p.description||""}));for(const id of Object.keys(cart))if(!inventory[id])delete cart[id];renderProducts();renderCart();}
   catch{cookieList.textContent="Availability is temporarily unavailable. Please try again shortly.";rollList.textContent="";document.getElementById("cupcake-products").textContent="";}
  }
- form.addEventListener("submit",async e=>{
+ form.addEventListener("submit",async e=>{if(vacationClosed){e.preventDefault();return;}
   e.preventDefault();status.textContent="";
   const items=products.filter(p=>cart[p.id]).map(p=>({id:p.id,quantity:cart[p.id]}));
   if(!items.length){status.textContent="Please add at least one item to your cart.";return;}
@@ -380,14 +363,16 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
   if(fulfillment==="delivery"&&(!city||!address)){status.textContent="Please enter your delivery address and city or town.";return;}
   submit.disabled=true;submit.textContent="Sending preorder…";
   try{
-   const payload={name:form.elements.namedItem("name").value,phone:form.elements.namedItem("phone").value,email:form.elements.namedItem("email").value,notes:form.elements.namedItem("notes").value,pickupDate,pickupTime:timeInput.value,fulfillment,deliveryCity:city,deliveryAddress:address,items};
+   const payload={name:form.elements.namedItem("name").value,phone:form.elements.namedItem("phone").value,email:form.elements.namedItem("email").value,notes:form.elements.namedItem("notes").value,pickupDate,pickupTime:timeInput.value,fulfillment,deliveryCity:city,deliveryAddress:address,items,paymentMethod:form.elements.paymentMethod.value};
    const r=await fetch("/.netlify/functions/submit-order",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
    const data=await r.json();if(!r.ok)throw new Error(data.error||"Your preorder could not be submitted.");
+   if(data.checkoutUrl){window.location.assign(data.checkoutUrl);return;}
    form.reset();fillTimes();Object.keys(cart).forEach(k=>delete cart[k]);dateInput.min=minimumDate();deliveryFields.hidden=true;deliveryAddress.required=false;deliveryCity.required=false;
    status.textContent=data.message+" Request number: "+data.orderId.slice(0,8)+".";renderCart();
   }catch(err){status.textContent=err.message||"Something went wrong. Please try again.";}
   finally{submit.disabled=false;submit.textContent="♡ Submit Preorder ♡";}
  });
+ const paymentResult=new URLSearchParams(location.search).get("payment");if(paymentResult==="success"){status.textContent="Verifying card payment…";fetch("/.netlify/functions/stripe-verify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sessionId:new URLSearchParams(location.search).get("session_id")})}).then(async r=>{const d=await r.json();status.textContent=r.ok&&d.paid?(d.testMode?"Test payment received! Your preorder still awaits owner confirmation. Email: "+(d.receipt==="sent"?"accepted by email service":d.receipt==="not_configured"?"Resend API key missing":d.receipt==="failed"?"delivery request failed":d.receipt||"receipt status unavailable"):"Payment received! Thank you for your order. Your pickup or delivery details still await confirmation."):"Payment could not yet be confirmed. Please contact us before paying again.";}).catch(()=>{status.textContent="Payment verification unavailable. Please contact us before paying again.";});}if(paymentResult==="cancelled")status.textContent="Card checkout cancelled. Your preorder may still be pending; contact us before placing another order.";
  renderCart();loadInventory();
 })();
 </script>
