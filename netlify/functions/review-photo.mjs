@@ -13,7 +13,7 @@ export default async (request) => {
   }
 
   try {
-    const photo = await getStore("baked-by-netta-review-photos")
+    const photo = await getStore(process.env.CONTEXT==="production"?"baked-by-netta-review-photos":"baked-by-netta-review-photos-test")
       .get(key, { type: "blob" });
 
     if (!photo) {
