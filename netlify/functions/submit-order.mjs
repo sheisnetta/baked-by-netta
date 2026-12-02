@@ -1,3 +1,4 @@
+import { productionDeploy } from "../deploy-mode.mjs";
 import {stripeCheckout} from "./stripe-checkout.mjs";
 import {availabilitySettings,vacationActive,blockedDate,blockedSlots} from "./availability-settings.mjs";
 import {bookedTimes} from "./get-availability.mjs";
@@ -69,7 +70,7 @@ export default async request => {
   }
   if (pickupDate < addDays(localDateInBoston(), 2)) return reply({ error: "Please choose a preferred date at least 2 days in advance." }, 400);
   if (fulfillment === "delivery" && (!deliveryCity || !deliveryAddress)) return reply({ error: "Please enter your delivery address and city or town." }, 400);
-  const store = getStore({name:process.env.CONTEXT==="production"?"baked-by-netta-store":"baked-by-netta-test-store",consistency:"strong"});
+  const store = getStore({name:productionDeploy?"baked-by-netta-store":"baked-by-netta-test-store",consistency:"strong"});
   const settings=await availabilitySettings(store);
   if(vacationActive(settings)||blockedDate(settings,pickupDate)||blockedSlots(settings,pickupDate).includes(pickupTime))return reply({error:vacationActive(settings)?settings.message:"That date or time is unavailable."},409);
   const defaults = await loadInventory(store);
@@ -93,7 +94,7 @@ export default async request => {
   // Requests remain pending; inventory is not deducted until the owner confirms the order.
   if((await bookedTimes(store,pickupDate)).includes(pickupTime))return reply({error:"That time is already booked. Please choose another time."},409);
   if(paymentMethod==="Stripe"){
-   const live=process.env.CONTEXT==="production";
+   const live=productionDeploy;
    if(live&&process.env.STRIPE_LIVE_ENABLED!=="true")return reply({error:"Card checkout is temporarily unavailable."},503);
    if(!process.env.STRIPE_SECRET_KEY)return reply({error:"Card checkout is not configured."},503);
    if(!(live?/^(sk|rk)_live_/:/^sk_test_/).test(process.env.STRIPE_SECRET_KEY||""))return reply({error:"Card checkout key does not match deployment mode."},503);

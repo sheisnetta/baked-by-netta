@@ -1,3 +1,4 @@
+import { productionDeploy } from "../deploy-mode.mjs";
 import { getStore } from "@netlify/blobs";
 
 export default async (request) => {
@@ -6,7 +7,7 @@ export default async (request) => {
   }
 
   try {
-    const store = getStore(process.env.CONTEXT==="production"?"baked-by-netta-reviews":"baked-by-netta-reviews-test");
+    const store = getStore(productionDeploy?"baked-by-netta-reviews":"baked-by-netta-reviews-test");
     const { blobs } = await store.list({ prefix: "review-" });
     const reviews = [];
 

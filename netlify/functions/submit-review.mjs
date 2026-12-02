@@ -1,3 +1,4 @@
+import { productionDeploy } from "../deploy-mode.mjs";
 import { getStore } from "@netlify/blobs";
 import { randomUUID, createHash } from "node:crypto";
 
@@ -33,8 +34,8 @@ export default async (request, context) => {
     }, 400);
   }
 
-  const reviewsStore = getStore(process.env.CONTEXT==="production"?"baked-by-netta-reviews":"baked-by-netta-reviews-test");
-  const spamStore = getStore(process.env.CONTEXT==="production"?"baked-by-netta-review-spam":"baked-by-netta-review-spam-test");
+  const reviewsStore = getStore(productionDeploy?"baked-by-netta-reviews":"baked-by-netta-reviews-test");
+  const spamStore = getStore(productionDeploy?"baked-by-netta-review-spam":"baked-by-netta-review-spam-test");
 
   const ip = context.ip ||
     request.headers.get("x-nf-client-connection-ip") ||
@@ -95,7 +96,7 @@ export default async (request, context) => {
 
     const photoKey = `photo-${randomUUID()}.${ext}`;
 
-    await getStore(process.env.CONTEXT==="production"?"baked-by-netta-review-photos":"baked-by-netta-review-photos-test").set(
+    await getStore(productionDeploy?"baked-by-netta-review-photos":"baked-by-netta-review-photos-test").set(
       photoKey,
       buffer,
       { metadata: { contentType: data.photoType } }

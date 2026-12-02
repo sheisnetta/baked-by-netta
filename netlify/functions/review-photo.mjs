@@ -1,3 +1,4 @@
+import { productionDeploy } from "../deploy-mode.mjs";
 import { getStore } from "@netlify/blobs";
 
 export default async (request) => {
@@ -13,7 +14,7 @@ export default async (request) => {
   }
 
   try {
-    const photo = await getStore(process.env.CONTEXT==="production"?"baked-by-netta-review-photos":"baked-by-netta-review-photos-test")
+    const photo = await getStore(productionDeploy?"baked-by-netta-review-photos":"baked-by-netta-review-photos-test")
       .get(key, { type: "blob" });
 
     if (!photo) {

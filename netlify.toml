@@ -1,6 +1,7 @@
 [build]
   publish = "."
   functions = "netlify/functions"
+  command = "node netlify/set-deploy-mode.mjs"
 
 [functions]
   node_bundler = "esbuild"

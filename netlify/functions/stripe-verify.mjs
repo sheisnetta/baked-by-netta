@@ -1,8 +1,9 @@
+import { productionDeploy } from "../deploy-mode.mjs";
 import {getStore} from "@netlify/blobs";
 const reply=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store"}});
 export default async request=>{
  if(request.method!=="POST")return reply({error:"Method not allowed"},405);
- const live=process.env.CONTEXT==="production";
+ const live=productionDeploy;
  if(!(live?/^(sk|rk)_live_/:/^sk_test_/).test(process.env.STRIPE_SECRET_KEY||""))return reply({error:"Payment verification unavailable"},503);
  try{
  const {sessionId}=await request.json();
@@ -11,7 +12,7 @@ export default async request=>{
  if(!response.ok)return reply({error:"Unable to verify payment"},502);
  const s=await response.json(),id=s.metadata?.order_id;
  if(!/^[0-9a-f-]{36}$/i.test(id||""))return reply({error:"Order not found"},404);
- const store=getStore({name:process.env.CONTEXT==="production"?"baked-by-netta-store":"baked-by-netta-test-store",consistency:"strong"}),key="order-"+id+".json",order=await store.get(key,{type:"json"});
+ const store=getStore({name:productionDeploy?"baked-by-netta-store":"baked-by-netta-test-store",consistency:"strong"}),key="order-"+id+".json",order=await store.get(key,{type:"json"});
  if(!order||order.stripeSessionId!==s.id||s.client_reference_id!==id||s.livemode!==live||s.currency!=="usd"||s.amount_total!==Math.round(order.total*100))return reply({error:"Payment details do not match"},409);
  if(s.payment_status!=="paid"||s.status!=="complete")return reply({paid:false});
  if(order.payment?.status==="Refunded")return reply({paid:false,refunded:true});

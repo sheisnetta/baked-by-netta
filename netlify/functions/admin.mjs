@@ -1,3 +1,4 @@
+import { productionDeploy } from "../deploy-mode.mjs";
 import {availabilitySettings,vacationActive,blockedDate,blockedSlots} from "./availability-settings.mjs";
 import {bookedTimes} from "./get-availability.mjs";
 import { getStore } from "@netlify/blobs";
@@ -32,7 +33,7 @@ async function sendOrderEmail(order,status){
 
 export default async request => {
  if(!authorized(request)) return reply({error:"Unauthorized. Check the owner password."},401);
- const store=getStore({name:process.env.CONTEXT==="production"?"baked-by-netta-store":"baked-by-netta-test-store",consistency:"strong"});
+ const store=getStore({name:productionDeploy?"baked-by-netta-store":"baked-by-netta-test-store",consistency:"strong"});
  const defaults=await loadCatalog(store);
  if(request.method==="GET"){
   const {blobs=[]}=await store.list({prefix:"order-"}),orders=[];

@@ -1,10 +1,11 @@
+import { productionDeploy } from "../deploy-mode.mjs";
 import {createHmac,timingSafeEqual} from "node:crypto";
 import {getStore} from "@netlify/blobs";
 const reply=(body,status=200)=>Response.json(body,{status});
 export default async request=>{
  if(request.method!=="POST")return reply({error:"Method not allowed"},405);
  const secret=process.env.STRIPE_WEBHOOK_SECRET;
- const live=process.env.CONTEXT==="production";
+ const live=productionDeploy;
  if(!secret||!(live?/^(sk|rk)_live_/:/^sk_test_/).test(process.env.STRIPE_SECRET_KEY||""))return reply({error:"Webhook unavailable"},503);
  try{
  const raw=await request.text(),parts=(request.headers.get("stripe-signature")||"").split(","),timestamp=parts.find(p=>p.startsWith("t="))?.slice(2);
@@ -14,7 +15,7 @@ export default async request=>{
  const event=JSON.parse(raw),s=event.data?.object;
  if(event.livemode!==live||!["checkout.session.completed","checkout.session.async_payment_succeeded","checkout.session.expired","checkout.session.async_payment_failed"].includes(event.type))return reply({ok:true});
  const id=s?.metadata?.order_id;if(!/^[0-9a-f-]{36}$/i.test(id||""))return reply({ok:true});
- const store=getStore({name:process.env.CONTEXT==="production"?"baked-by-netta-store":"baked-by-netta-test-store",consistency:"strong"}),key="order-"+id+".json",order=await store.get(key,{type:"json"});
+ const store=getStore({name:productionDeploy?"baked-by-netta-store":"baked-by-netta-test-store",consistency:"strong"}),key="order-"+id+".json",order=await store.get(key,{type:"json"});
  if(!order)return reply({error:"Order not yet available"},503);
  if(order.stripeSessionId!==s.id||s.client_reference_id!==id||s.currency!=="usd"||s.amount_total!==Math.round(order.total*100))return reply({error:"Order mismatch"},409);
  if(order.payment?.status==="Refunded")return reply({ok:true});
