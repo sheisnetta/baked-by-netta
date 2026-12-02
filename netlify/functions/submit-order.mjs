@@ -1,3 +1,4 @@
+import {bookedTimes} from "./get-availability.mjs";
 import { getStore } from "@netlify/blobs";
 import { randomUUID } from "node:crypto";
 
@@ -86,7 +87,7 @@ export default async request => {
   }
   if (pickupDate < addDays(localDateInBoston(), 2)) return reply({ error: "Please choose a preferred date at least 2 days in advance." }, 400);
   if (fulfillment === "delivery" && (!deliveryCity || !deliveryAddress)) return reply({ error: "Please enter your delivery address and city or town." }, 400);
-  const store = getStore("baked-by-netta-store");
+  const store = getStore({name:"baked-by-netta-store",consistency:"strong"});
   const saved = await store.get("inventory", { type: "json" });
   const cleanItems = []; let subtotal = 0;
   for (const requested of items) {
@@ -102,6 +103,7 @@ export default async request => {
   const total = deliveryFee === null ? null : subtotal + deliveryFee;
   const order = { id:randomUUID(), name, phone, email, notes, pickupDate, pickupTime, requestedDate:pickupDate, requestedTime:pickupTime, fulfillment, deliveryCity:fulfillment === "delivery" ? deliveryCity : "", deliveryAddress:fulfillment === "delivery" ? deliveryAddress : "", items:cleanItems, subtotal, deliveryFee, total, status:"New", createdAt:new Date().toISOString() };
   // Requests remain pending; inventory is not deducted until the owner confirms the order.
+  if((await bookedTimes(store,pickupDate)).includes(pickupTime))return reply({error:"That time is already booked. Please choose another time."},409);
   await store.setJSON("order-" + order.id + ".json", order);
   const [emailStatus]=await Promise.all([sendOrderEmail(order,"New"),notifyOwner(order)]);
   const message = deliveryFee === null
