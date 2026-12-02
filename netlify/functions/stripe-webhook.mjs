@@ -29,3 +29,5 @@ export default async request=>{
  return reply({ok:true});
  }catch{return reply({error:"Webhook processing failed"},503);}
 };
+
+// Preview rebuild for webhook environment configuration.
