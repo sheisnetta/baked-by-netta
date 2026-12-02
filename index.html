@@ -187,8 +187,8 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
 </div>
 <div id="delivery-fields" hidden>
 <label for="delivery-address">Delivery address</label><input id="delivery-address" name="deliveryAddress" autocomplete="street-address" maxlength="180">
-<label for="delivery-city">City / town</label><input id="delivery-city" name="deliveryCity" autocomplete="address-level2" maxlength="80">
-<p class="small">Methuen and Lawrence delivery is $4. Delivery fees for surrounding cities vary by location and will be confirmed with you.</p>
+<label for="delivery-city">City / town</label><select id="delivery-city" name="deliveryCity" autocomplete="address-level2"><option value="">Choose your city</option><option value="Methuen">Methuen, MA</option><option value="Lawrence">Lawrence, MA</option></select>
+<p class="small">Delivery is $4 and available only in Methuen and Lawrence, Massachusetts. Outside these cities, please choose pickup.</p>
 </div>
 <label for="pickup-date">Preferred pickup or delivery date (at least 2 days in advance)</label><input id="pickup-date" name="pickupDate" type="date" required><label for="pickup-time">Preferred time (subject to confirmation)</label><select id="pickup-time" name="pickupTime" required><option value="">Choose a time</option></select>
 <label for="order-notes">Order notes (optional)</label><textarea id="order-notes" name="notes" maxlength="1000" placeholder="Flavors or other details…"></textarea>
@@ -363,7 +363,7 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
   if(!count)cartItems.textContent="Your cart is empty.";
   totalEl.textContent=money(cartSubtotal());
   const fee=feePreview(),note=document.getElementById("delivery-total-note");document.getElementById("checkout-total").textContent=fee===null?money(cartSubtotal())+" + delivery fee":money(cartSubtotal()+fee);
-  note.textContent=form.elements.fulfillment.value!=="delivery"?"Pickup selected — no delivery fee.":fee===4?"Delivery fee: $4.00":"Delivery fee varies by city and will be confirmed. Current subtotal: "+money(cartSubtotal());
+  note.textContent=form.elements.fulfillment.value!=="delivery"?"Pickup selected — no delivery fee.":fee===4?"Delivery fee: $4.00":"Select Methuen or Lawrence for delivery. Current subtotal: "+money(cartSubtotal());
   renderProducts();
  }
  deliveryCity.addEventListener("input",renderCart);
