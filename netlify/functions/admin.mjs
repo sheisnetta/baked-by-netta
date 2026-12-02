@@ -24,6 +24,7 @@ const defaults = {
 };
 function authorized(request) { const secret=process.env.ADMIN_PASSWORD; return Boolean(secret && request.headers.get("authorization")==="Bearer "+secret); }
 
+function displayTime(t){if(!t)return "To be arranged";const [h,m]=t.split(":").map(Number);return (h%12||12)+":"+String(m).padStart(2,"0")+" "+(h>=12?"PM":"AM");}
 async function sendOrderEmail(order,status){
  const templates={
  New:["Sweet news! Your preorder has been received ♡","Thank you for placing a preorder with Baked By Netta! I've received your request and will contact you within 24 hours to confirm your order details. Your order is not confirmed yet. I can't wait to bake something sweet for you!"],
@@ -36,7 +37,7 @@ async function sendOrderEmail(order,status){
  const [subject,message]=templates[status],first=String(order.name||"").trim().split(/\s+/)[0]||"there";
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const money=v=>"$"+Number(v).toFixed(2);
- const details=["Order number: "+order.id,"Preferred date: "+order.pickupDate,"Method: "+(order.fulfillment==="delivery"?"Local delivery":"Pickup"),...(order.items||[]).map(i=>i.name+" × "+i.quantity),order.total==null?"Subtotal: "+money(order.subtotal)+" (delivery fee to be confirmed)":"Total: "+money(order.total)];
+ const details=["Order number: "+order.id,(order.status==="New"?"Preferred schedule: ":"Scheduled date/time: ")+order.pickupDate+" at "+displayTime(order.pickupTime),"Method: "+(order.fulfillment==="delivery"?"Local delivery":"Pickup"),...(order.items||[]).map(i=>i.name+" × "+i.quantity),order.total==null?"Subtotal: "+money(order.subtotal)+" (delivery fee to be confirmed)":"Total: "+money(order.total)];
  const venmo="https://www.venmo.com/u/BakedByNetta_",paypal="https://www.paypal.me/Robynettaa";
  const paymentMessage=order.total==null?"PAYMENT REQUIRED: Please wait for me to confirm your final total, including delivery, before submitting full payment via Venmo or PayPal.":"PAYMENT REQUIRED: Please submit your full payment of "+money(order.total)+" via Venmo or PayPal to secure your preorder.";
  const paymentHtml=status==="Confirmed"?'<div style="margin:20px 0;text-align:center"><p><strong>'+esc(paymentMessage)+'</strong></p><a href="'+venmo+'" style="display:inline-block;background:#008cff;color:white;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:bold;margin:4px">Pay with Venmo</a> <a href="'+paypal+'" style="display:inline-block;background:#ffc439;color:#003087;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:bold;margin:4px">Pay with PayPal</a></div>':"";
@@ -72,6 +73,15 @@ export default async request => {
    const current=await store.get("inventory",{type:"json"})||{},id=String(data.id||""),stock=Number(data.stock);
    if(!defaults[id]||!Number.isInteger(stock)||stock<0||stock>10000)return reply({error:"Enter a valid stock amount."},400);
    current[id]={...defaults[id],stock};await store.setJSON("inventory",current);return reply({ok:true,inventory:current});
+  }
+  if(data.action==="schedule"){
+   const id=String(data.id||""),date=String(data.date||""),time=String(data.time||"");
+   if(!/^[0-9a-f-]{36}$/i.test(id)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)return reply({error:"Invalid schedule."},400);
+   const key="order-"+id+".json",order=await store.get(key,{type:"json"});if(!order)return reply({error:"Order not found."},404);
+   if(order.pickupDate===date&&order.pickupTime===time)return reply({ok:true,emailStatus:"skipped"});
+   const old=order.pickupDate+" at "+displayTime(order.pickupTime);order.requestedDate??=order.pickupDate;order.requestedTime??=order.pickupTime||null;order.pickupDate=date;order.pickupTime=time;await store.setJSON(key,order);
+   let emailStatus="skipped";if(order.email){try{const method=order.fulfillment==="delivery"?"delivery":"pickup";const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"schedule-"+id+"-"+crypto.randomUUID()},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[order.email],subject:"Your "+method+" schedule has been updated ♡",text:"Hi "+order.name.split(" ")[0]+",\n\nYour "+method+" schedule has been updated.\nPrevious: "+old+"\nUpdated: "+date+" at "+displayTime(time)+" (Eastern time)\n\nIf this time does not work for you, please let me know. Thank you for supporting Baked By Netta! ♡"}),signal:AbortSignal.timeout(5000)});emailStatus=response.ok?"sent":"failed";}catch{emailStatus="failed";}}
+   return reply({ok:true,emailStatus});
   }
   if(data.action==="payment"){
    const id=String(data.id||""),status=String(data.paymentStatus||""),method=String(data.method||""),amount=Number(data.amount);
