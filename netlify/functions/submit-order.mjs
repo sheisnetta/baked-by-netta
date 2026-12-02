@@ -93,10 +93,11 @@ export default async request => {
   // Requests remain pending; inventory is not deducted until the owner confirms the order.
   if((await bookedTimes(store,pickupDate)).includes(pickupTime))return reply({error:"That time is already booked. Please choose another time."},409);
   if(paymentMethod==="Stripe"){
-   if(process.env.CONTEXT==="production")return reply({error:"Stripe test checkout blocked: runtime reports production."},503);
-   if(!process.env.STRIPE_SECRET_KEY)return reply({error:"Stripe test checkout blocked: secret key is missing from the function runtime."},503);
-   if(!process.env.STRIPE_SECRET_KEY.startsWith("sk_test_"))return reply({error:"Stripe test checkout blocked: configured key does not have the test secret prefix."},503);
-   try{const origin=new URL(request.url).origin;const session=await stripeCheckout(order,origin);order.stripeSessionId=session.id;order.stripeExpiresAt=session.expires_at;order.payment={status:"Unpaid",method:"Stripe",amount:0};await store.setJSON("order-"+order.id+".json",order);return reply({ok:true,orderId:order.id,checkoutUrl:session.url},201);}catch(e){return reply({error:e.safeDiagnostic?e.message:"Test checkout failed ("+(e.name==="TimeoutError"?"Stripe request timed out":e.name==="TypeError"?"network or request error":"session or order storage error") +")."},503);}
+   const live=process.env.CONTEXT==="production";
+   if(live&&process.env.STRIPE_LIVE_ENABLED!=="true")return reply({error:"Card checkout is temporarily unavailable."},503);
+   if(!process.env.STRIPE_SECRET_KEY)return reply({error:"Card checkout is not configured."},503);
+   if(!process.env.STRIPE_SECRET_KEY.startsWith(live?"sk_live_":"sk_test_"))return reply({error:"Card checkout key does not match deployment mode."},503);
+   try{const origin=new URL(request.url).origin;const session=await stripeCheckout(order,origin);order.stripeSessionId=session.id;order.stripeExpiresAt=session.expires_at;order.payment={status:"Unpaid",method:"Stripe",amount:0};await store.setJSON("order-"+order.id+".json",order);return reply({ok:true,orderId:order.id,checkoutUrl:session.url},201);}catch(e){return reply({error:!live&&e.safeDiagnostic?e.message:"Card checkout failed ("+(e.name==="TimeoutError"?"Stripe request timed out":e.name==="TypeError"?"network or request error":"session or order storage error") +")."},503);}
   }
   await store.setJSON("order-" + order.id + ".json", order);
   const [emailStatus]=await Promise.all([sendOrderEmail(order,"New"),notifyOwner(order)]);
