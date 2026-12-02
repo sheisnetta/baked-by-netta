@@ -33,8 +33,8 @@ export default async (request, context) => {
     }, 400);
   }
 
-  const reviewsStore = getStore("baked-by-netta-reviews");
-  const spamStore = getStore("baked-by-netta-review-spam");
+  const reviewsStore = getStore(process.env.CONTEXT==="production"?"baked-by-netta-reviews":"baked-by-netta-reviews-test");
+  const spamStore = getStore(process.env.CONTEXT==="production"?"baked-by-netta-review-spam":"baked-by-netta-review-spam-test");
 
   const ip = context.ip ||
     request.headers.get("x-nf-client-connection-ip") ||
@@ -95,7 +95,7 @@ export default async (request, context) => {
 
     const photoKey = `photo-${randomUUID()}.${ext}`;
 
-    await getStore("baked-by-netta-review-photos").set(
+    await getStore(process.env.CONTEXT==="production"?"baked-by-netta-review-photos":"baked-by-netta-review-photos-test").set(
       photoKey,
       buffer,
       { metadata: { contentType: data.photoType } }
