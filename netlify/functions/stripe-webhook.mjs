@@ -5,7 +5,7 @@ export default async request=>{
  if(request.method!=="POST")return reply({error:"Method not allowed"},405);
  const secret=process.env.STRIPE_WEBHOOK_SECRET;
  const live=process.env.CONTEXT==="production";
- if(!secret||!process.env.STRIPE_SECRET_KEY?.startsWith(live?"sk_live_":"sk_test_")||(live&&process.env.STRIPE_LIVE_ENABLED!=="true"))return reply({error:"Test webhook unavailable"},503);
+ if(!secret||!process.env.STRIPE_SECRET_KEY?.startsWith(live?"sk_live_":"sk_test_"))return reply({error:"Webhook unavailable"},503);
  try{
  const raw=await request.text(),parts=(request.headers.get("stripe-signature")||"").split(","),timestamp=parts.find(p=>p.startsWith("t="))?.slice(2);
  if(!timestamp||!/^\d+$/.test(timestamp)||Math.abs(Date.now()/1000-Number(timestamp))>300)return reply({error:"Invalid signature"},400);
