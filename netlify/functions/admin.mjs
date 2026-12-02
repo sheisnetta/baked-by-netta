@@ -91,6 +91,7 @@ export default async request => {
    const key="order-"+id+".json",order=await store.get(key,{type:"json"});if(!order)return reply({error:"Order not found."},404);
    const cents=Math.round(amount*100),total=order.total==null?null:Math.round(Number(order.total)*100);
    if((["Unpaid","Refunded"].includes(status)&&cents!==0)||(status==="Paid"&&(total===null||cents!==total||!method))||(status==="Partially Paid"&&(cents<=0||(total!==null&&cents>=total)||!method)))return reply({error:"Payment status and amount must agree with the order total. Refunded and unpaid orders must have zero net received."},400);
+   if(order.stripeSessionId)return reply({error:"Stripe payments are verified automatically. Manage refunds in Stripe."},409);
    const previous=order.payment||{},changed=previous.status!==status||previous.amount!==amount||previous.method!==method;
    order.payment={status,method,amount:cents/100,receivedAt:cents>0?(changed?new Date().toISOString():previous.receivedAt||new Date().toISOString()):null,updatedAt:new Date().toISOString()};
    await store.setJSON(key,order);
@@ -108,6 +109,7 @@ export default async request => {
    if(!/^[0-9a-f-]{36}$/i.test(id)||typeof data.restoreStock!=="boolean")return reply({error:"Invalid deletion request."},400);
    const key="order-"+id+".json",order=await store.get(key,{type:"json"});
    if(!order)return reply({error:"Order not found. Refresh the dashboard."},404);
+   if(order.stripeSessionId&&order.payment?.status!=="Refunded")return reply({error:"Stripe orders must be reconciled before deletion."},409);
    if(data.restoreStock&&order.stockDeducted){
     const current=await store.get("inventory",{type:"json"})||{},needed={};
     for(const item of order.items||[]){const qty=Number(item.quantity);if(!Object.hasOwn(defaults,item.id)||!Number.isInteger(qty)||qty<1)return reply({error:"Invalid order item."},400);needed[item.id]=(needed[item.id]||0)+qty;}
@@ -124,7 +126,7 @@ export default async request => {
    const key="order-"+id+".json",order=await store.get(key,{type:"json"});if(!order)return reply({error:"Order not found."},404);
    if(status!=="Cancelled"&&order.pickupTime&&(await bookedTimes(store,order.pickupDate,id)).includes(order.pickupTime))return reply({error:"That time is already booked. Reschedule this order first."},409);
    // Deduct each order once, including previously confirmed orders without a deduction marker.
-   if(status==="Confirmed" && !order.stockDeducted){
+   if(["Confirmed","Completed"].includes(status) && !order.stockDeducted){
     const current=await store.get("inventory",{type:"json"})||{},needed={};
     for(const item of order.items||[]){const qty=Number(item.quantity);if(!defaults[item.id]||!Number.isInteger(qty)||qty<1)return reply({error:"Invalid order item."},400);needed[item.id]=(needed[item.id]||0)+qty;}
     for(const [id,qty] of Object.entries(needed)){if(Number(current[id]?.stock??defaults[id].stock)<qty)return reply({error:defaults[id].name+" has insufficient stock."},409);}
