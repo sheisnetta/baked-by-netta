@@ -93,7 +93,9 @@ export default async request => {
   // Requests remain pending; inventory is not deducted until the owner confirms the order.
   if((await bookedTimes(store,pickupDate)).includes(pickupTime))return reply({error:"That time is already booked. Please choose another time."},409);
   if(paymentMethod==="Stripe"){
-   if(process.env.CONTEXT==="production"||!process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_"))return reply({error:"Card checkout is not available in this environment."},503);
+   if(process.env.CONTEXT==="production")return reply({error:"Stripe test checkout blocked: runtime reports production."},503);
+   if(!process.env.STRIPE_SECRET_KEY)return reply({error:"Stripe test checkout blocked: secret key is missing from the function runtime."},503);
+   if(!process.env.STRIPE_SECRET_KEY.startsWith("sk_test_"))return reply({error:"Stripe test checkout blocked: configured key does not have the test secret prefix."},503);
    try{const origin=new URL(request.url).origin;const session=await stripeCheckout(order,origin);order.stripeSessionId=session.id;order.payment={status:"Unpaid",method:"Stripe",amount:0};await store.setJSON("order-"+order.id+".json",order);return reply({ok:true,orderId:order.id,checkoutUrl:session.url},201);}catch{return reply({error:"Unable to start test card checkout."},503);}
   }
   await store.setJSON("order-" + order.id + ".json", order);
