@@ -3,28 +3,7 @@ import { getStore } from "@netlify/blobs";
 import { randomUUID } from "node:crypto";
 
 const reply = (body, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
-const defaults = {
-  chocchip4: { name: "Chocolate Chip Cookie — 4 cookies", price: 6, stock: 0 },
-  chocchip6: { name: "Chocolate Chip Cookie — 6 cookies", price: 9, stock: 0 },
-  chocchip12: { name: "Chocolate Chip Cookie — 12 cookies", price: 16, stock: 0 },
-  sugar4: { name: "Sugar Cookie — 4 cookies", price: 6, stock: 0 },
-  sugar6: { name: "Sugar Cookie — 6 cookies", price: 9, stock: 0 },
-  sugar12: { name: "Sugar Cookie — 12 cookies", price: 16, stock: 0 },
-  churro4: { name: "Churro Cookie — 4 cookies", price: 6, stock: 0 },
-  churro6: { name: "Churro Cookie — 6 cookies", price: 9, stock: 0 },
-  churro12: { name: "Churro Cookie — 12 cookies", price: 16, stock: 0 },
-  coffeecake4: { name: "Coffee Cake Cookie — 4 cookies", price: 7, stock: 0 },
-  coffeecake6: { name: "Coffee Cake Cookie — 6 cookies", price: 10, stock: 0 },
-  coffeecake12: { name: "Coffee Cake Cookie — 12 cookies", price: 17, stock: 0 },
-  classic2: { name: "Classic Cinnamon Roll — 2 rolls", price: 9, stock: 0 },
-  classic4: { name: "Classic Cinnamon Roll — 4 rolls", price: 18, stock: 0 },
-  biscoff2: { name: "Biscoff Cinnamon Roll — 2 rolls", price: 12, stock: 0 },
-  biscoff4: { name: "Biscoff Cinnamon Roll — 4 rolls", price: 19, stock: 0 },
-  cupbiscoff4: { name: "Biscoff Cupcake — 4 cupcakes", price: 14, stock: 3 },
-  cupbiscoff6: { name: "Biscoff Cupcake — 6 cupcakes", price: 20, stock: 3 },
-  cupbanana4: { name: "Banana Pudding Cupcake — 4 cupcakes", price: 14, stock: 3 },
-  cupbanana6: { name: "Banana Pudding Cupcake — 6 cupcakes", price: 20, stock: 3 }
-};
+import {loadInventory} from "./catalog.mjs";
 function localDateInBoston() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
@@ -83,18 +62,20 @@ export default async request => {
   const deliveryCity = String(data.deliveryCity || "").trim().slice(0,80);
   const deliveryAddress = String(data.deliveryAddress || "").trim().slice(0,180);
   const items = Array.isArray(data.items) ? data.items : [];
-  if (!name || !phone || !/^\d{4}-\d{2}-\d{2}$/.test(pickupDate) || !["pickup","delivery"].includes(fulfillment) || !items.length || items.length > Object.keys(defaults).length) {
+  if (!name || !phone || !/^\d{4}-\d{2}-\d{2}$/.test(pickupDate) || !["pickup","delivery"].includes(fulfillment) || !items.length || items.length > 100) {
     return reply({ error: "Please enter your name, phone number, preferred date, fulfillment method, and at least one item." }, 400);
   }
   if (pickupDate < addDays(localDateInBoston(), 2)) return reply({ error: "Please choose a preferred date at least 2 days in advance." }, 400);
   if (fulfillment === "delivery" && (!deliveryCity || !deliveryAddress)) return reply({ error: "Please enter your delivery address and city or town." }, 400);
   const store = getStore({name:"baked-by-netta-store",consistency:"strong"});
-  const saved = await store.get("inventory", { type: "json" });
+  const defaults = await loadInventory(store);
+  const saved = defaults;
+  if(new Set(items.map(i=>String(i.id))).size!==items.length)return reply({error:"Duplicate cart items."},400);
   const cleanItems = []; let subtotal = 0;
   for (const requested of items) {
     const key = String(requested.id || ""), qty = Number(requested.quantity), product = defaults[key];
     const stock = Number(saved?.[key]?.stock ?? product?.stock ?? 0);
-    if (!product || !Number.isInteger(qty) || qty < 1 || qty > 20) return reply({ error: "One of the selected items is invalid." }, 400);
+    if (!product || product.hidden || !Number.isInteger(qty) || qty < 1 || qty > 20) return reply({ error: "One of the selected items is invalid." }, 400);
     if (stock < qty) return reply({ error: product.name + " does not have enough availability. Please update your cart." }, 409);
     cleanItems.push({ id:key, name:product.name, quantity:qty, unitPrice:product.price, lineTotal:product.price*qty });
     subtotal += product.price*qty;
