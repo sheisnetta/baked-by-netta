@@ -69,7 +69,7 @@ export default async request => {
   }
   if (pickupDate < addDays(localDateInBoston(), 2)) return reply({ error: "Please choose a preferred date at least 2 days in advance." }, 400);
   if (fulfillment === "delivery" && (!deliveryCity || !deliveryAddress)) return reply({ error: "Please enter your delivery address and city or town." }, 400);
-  const store = getStore({name:"baked-by-netta-store",consistency:"strong"});
+  const store = getStore({name:process.env.CONTEXT==="production"?"baked-by-netta-store":"baked-by-netta-test-store",consistency:"strong"});
   const settings=await availabilitySettings(store);
   if(vacationActive(settings)||blockedDate(settings,pickupDate)||blockedSlots(settings,pickupDate).includes(pickupTime))return reply({error:vacationActive(settings)?settings.message:"That date or time is unavailable."},409);
   const defaults = await loadInventory(store);
