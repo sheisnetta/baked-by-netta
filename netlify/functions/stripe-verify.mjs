@@ -15,6 +15,14 @@ export default async request=>{
  if(s.payment_status!=="paid"||s.status!=="complete")return reply({paid:false});
  if(order.payment?.status==="Refunded")return reply({paid:false,refunded:true});
  if(order.payment?.status!=="Paid"){order.payment={status:"Paid",method:"Stripe",amount:s.amount_total/100,receivedAt:new Date().toISOString(),updatedAt:new Date().toISOString()};await store.setJSON(key,order);}
- return reply({paid:true});
+ let receipt="pending";
+ try{
+ if(await store.get("stripe-receipt-"+id))receipt="sent";
+ else if(process.env.RESEND_API_KEY){
+ const mail=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"stripe-receipt-"+id},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[order.email],subject:"TEST payment received — Baked By Netta ♡",text:"Your test payment of $"+(s.amount_total/100).toFixed(2)+" has been verified. No real money was charged. Order "+id+" still awaits owner confirmation."}),signal:AbortSignal.timeout(5000)});
+ if(mail.ok){await store.set("stripe-receipt-"+id,"sent");receipt="sent";}else receipt="failed";
+ }else receipt="not_configured";
+ }catch{receipt="failed";}
+ return reply({paid:true,receipt});
  }catch{return reply({error:"Payment verification unavailable"},503);}
 };
