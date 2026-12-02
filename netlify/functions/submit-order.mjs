@@ -96,7 +96,7 @@ export default async request => {
    const live=process.env.CONTEXT==="production";
    if(live&&process.env.STRIPE_LIVE_ENABLED!=="true")return reply({error:"Card checkout is temporarily unavailable."},503);
    if(!process.env.STRIPE_SECRET_KEY)return reply({error:"Card checkout is not configured."},503);
-   if(!process.env.STRIPE_SECRET_KEY.startsWith(live?"sk_live_":"sk_test_"))return reply({error:"Card checkout key does not match deployment mode."},503);
+   if(!(live?/^(sk|rk)_live_/:/^sk_test_/).test(process.env.STRIPE_SECRET_KEY||""))return reply({error:"Card checkout key does not match deployment mode."},503);
    try{const origin=new URL(request.url).origin;const session=await stripeCheckout(order,origin);order.stripeSessionId=session.id;order.stripeExpiresAt=session.expires_at;order.payment={status:"Unpaid",method:"Stripe",amount:0};await store.setJSON("order-"+order.id+".json",order);return reply({ok:true,orderId:order.id,checkoutUrl:session.url},201);}catch(e){return reply({error:!live&&e.safeDiagnostic?e.message:"Card checkout failed ("+(e.name==="TimeoutError"?"Stripe request timed out":e.name==="TypeError"?"network or request error":"session or order storage error") +")."},503);}
   }
   await store.setJSON("order-" + order.id + ".json", order);
