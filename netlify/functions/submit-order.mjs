@@ -78,6 +78,7 @@ export default async request => {
   const pickupDate = String(data.pickupDate || "");
   const fulfillment = String(data.fulfillment || "");
   const pickupTime=String(data.pickupTime||"");
+  if(["15:00","15:30","16:00","16:30"].includes(pickupTime))return reply({error:"That time is unavailable. Please choose another time."},400);
   if(!/^(11|12|13|14|15|16|17|18):(00|30)$/.test(pickupTime)||pickupTime>(fulfillment==="delivery"?"17:00":"18:00"))return reply({error:"Choose an available pickup or delivery time."},400);
   const deliveryCity = String(data.deliveryCity || "").trim().slice(0,80);
   const deliveryAddress = String(data.deliveryAddress || "").trim().slice(0,180);
