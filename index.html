@@ -192,8 +192,8 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
 </div>
 <label for="pickup-date">Preferred pickup or delivery date (at least 2 days in advance)</label><input id="pickup-date" name="pickupDate" type="date" required><label for="pickup-time">Preferred time (subject to confirmation)</label><select id="pickup-time" name="pickupTime" required><option value="">Choose a time</option></select>
 <label for="order-notes">Order notes (optional)</label><textarea id="order-notes" name="notes" maxlength="1000" placeholder="Flavors or other details…"></textarea>
-<div class="checkout-note"><strong>Order Confirmation:</strong> I will contact you within 24 hours regarding your order. Your order and preferred date are not confirmed until I contact you. Please wait for me to confirm availability and pickup or delivery details before considering your order finalized. No payment is collected when you submit this request.</div>
-<p style="font-size:.85rem;text-align:center;margin:16px 0">Please review the <a href="#allergy-policy" data-policy="allergy-policy">food allergy notice</a> and <a href="#refund-policy" data-policy="refund-policy">cancellation &amp; refund policy</a> before ordering.</p><div style="text-align:center"><button class="cart-button" id="place-order" type="submit">♡ Submit Preorder ♡</button></div>
+<div class="checkout-note"><strong>Order Confirmation:</strong> I will contact you within 24 hours regarding your order. Your order and preferred date are not confirmed until I contact you. Please wait for me to confirm availability and pickup or delivery details before considering your order finalized. Venmo and PayPal payments are collected after confirmation. Card checkout is currently in test mode.</div>
+<label for="payment-method">Payment preference</label><select id="payment-method" name="paymentMethod"><option value="Venmo">Venmo — after confirmation</option><option value="PayPal">PayPal — after confirmation</option><option value="Stripe">Card / Apple Pay / Google Pay (test checkout)</option></select><p style="font-size:.85rem;text-align:center;margin:16px 0">Please review the <a href="#allergy-policy" data-policy="allergy-policy">food allergy notice</a> and <a href="#refund-policy" data-policy="refund-policy">cancellation &amp; refund policy</a> before ordering.</p><div style="text-align:center"><button class="cart-button" id="place-order" type="submit">♡ Submit Preorder ♡</button></div>
 <p id="preorder-status" role="status" aria-live="polite"></p>
 </form>
 
@@ -359,14 +359,16 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
   if(fulfillment==="delivery"&&(!city||!address)){status.textContent="Please enter your delivery address and city or town.";return;}
   submit.disabled=true;submit.textContent="Sending preorder…";
   try{
-   const payload={name:form.elements.namedItem("name").value,phone:form.elements.namedItem("phone").value,email:form.elements.namedItem("email").value,notes:form.elements.namedItem("notes").value,pickupDate,pickupTime:timeInput.value,fulfillment,deliveryCity:city,deliveryAddress:address,items};
+   const payload={name:form.elements.namedItem("name").value,phone:form.elements.namedItem("phone").value,email:form.elements.namedItem("email").value,notes:form.elements.namedItem("notes").value,pickupDate,pickupTime:timeInput.value,fulfillment,deliveryCity:city,deliveryAddress:address,items,paymentMethod:form.elements.paymentMethod.value};
    const r=await fetch("/.netlify/functions/submit-order",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
    const data=await r.json();if(!r.ok)throw new Error(data.error||"Your preorder could not be submitted.");
+   if(data.checkoutUrl){window.location.assign(data.checkoutUrl);return;}
    form.reset();fillTimes();Object.keys(cart).forEach(k=>delete cart[k]);dateInput.min=minimumDate();deliveryFields.hidden=true;deliveryAddress.required=false;deliveryCity.required=false;
    status.textContent=data.message+" Request number: "+data.orderId.slice(0,8)+".";renderCart();
   }catch(err){status.textContent=err.message||"Something went wrong. Please try again.";}
   finally{submit.disabled=false;submit.textContent="♡ Submit Preorder ♡";}
  });
+ const paymentResult=new URLSearchParams(location.search).get("payment");if(paymentResult==="success")status.textContent="Returned from card checkout. Payment verification is pending.";if(paymentResult==="cancelled")status.textContent="Card checkout cancelled. Your preorder may still be pending; contact us before placing another order.";
  renderCart();loadInventory();
 })();
 </script>
