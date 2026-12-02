@@ -29,6 +29,7 @@ function localDateInBoston() {
 }
 function addDays(iso, days) { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0,10); }
 
+function displayTime(t){if(!t)return "To be arranged";const [h,m]=t.split(":").map(Number);return (h%12||12)+":"+String(m).padStart(2,"0")+" "+(h>=12?"PM":"AM");}
 async function sendOrderEmail(order,status){
  const templates={
  New:["Sweet news! Your preorder has been received ♡","Thank you for placing a preorder with Baked By Netta! I've received your request and will contact you within 24 hours to confirm your order details. Your order is not confirmed yet. I can't wait to bake something sweet for you!"],
@@ -41,7 +42,7 @@ async function sendOrderEmail(order,status){
  const [subject,message]=templates[status],first=String(order.name||"").trim().split(/\s+/)[0]||"there";
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const money=v=>"$"+Number(v).toFixed(2);
- const details=["Order number: "+order.id,"Preferred date: "+order.pickupDate,"Method: "+(order.fulfillment==="delivery"?"Local delivery":"Pickup"),...(order.items||[]).map(i=>i.name+" × "+i.quantity),order.total==null?"Subtotal: "+money(order.subtotal)+" (delivery fee to be confirmed)":"Total: "+money(order.total)];
+ const details=["Order number: "+order.id,(order.status==="New"?"Preferred schedule: ":"Scheduled date/time: ")+order.pickupDate+" at "+displayTime(order.pickupTime),"Method: "+(order.fulfillment==="delivery"?"Local delivery":"Pickup"),...(order.items||[]).map(i=>i.name+" × "+i.quantity),order.total==null?"Subtotal: "+money(order.subtotal)+" (delivery fee to be confirmed)":"Total: "+money(order.total)];
  const html='<div style="font-family:Arial,sans-serif;background:#fff7fa;padding:20px;color:#49343d"><div style="max-width:560px;margin:auto;background:white;border:1px solid #d8c3a0;border-radius:12px;padding:24px"><h1 style="color:#a66b82;text-align:center;font-family:Georgia,serif">Baked By Netta ♡</h1><p>Hi '+esc(first)+',</p><p>'+esc(message)+'</p><div style="background:#faedf2;padding:12px;border-radius:8px">'+details.map(d=>'<p>'+esc(d)+'</p>').join("")+'</div><p><a href="https://bakedbynetta.co" style="color:#865265">'+(status==="Completed"?"Leave a review":"Visit my website")+'</a></p><p>With love,<br>Baked By Netta ♡</p></div></div>';
  if(!process.env.RESEND_API_KEY)return "failed";
  const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"order-"+order.id+"-"+status},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[order.email],subject,html,text:"Hi "+first+",\n\n"+message+"\n\n"+details.join("\n")+"\n\nhttps://bakedbynetta.co\n\nWith love,\nBaked By Netta ♡"}),signal:AbortSignal.timeout(5000)});
@@ -56,7 +57,7 @@ async function notifyOwner(order){
  if(!to||!process.env.RESEND_API_KEY){console.warn("Owner notification configuration missing");return "failed";}
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const money=v=>"$"+Number(v).toFixed(2);
- const details=["Order number: "+order.id,"Customer: "+order.name,"Phone: "+order.phone,"Email: "+order.email,"Preferred date: "+order.pickupDate,"Method: "+(order.fulfillment==="delivery"?"Local delivery":"Pickup"),...(order.fulfillment==="delivery"?["Delivery: "+order.deliveryAddress+", "+order.deliveryCity]:[]),...order.items.map(i=>i.name+" × "+i.quantity),order.total==null?"Subtotal: "+money(order.subtotal)+" (delivery fee to be confirmed)":"Total: "+money(order.total),"Status: New — Pending confirmation",...(order.notes?["Notes: "+order.notes]:[])];
+ const details=["Order number: "+order.id,"Customer: "+order.name,"Phone: "+order.phone,"Email: "+order.email,(order.status==="New"?"Preferred schedule: ":"Scheduled date/time: ")+order.pickupDate+" at "+displayTime(order.pickupTime),"Method: "+(order.fulfillment==="delivery"?"Local delivery":"Pickup"),...(order.fulfillment==="delivery"?["Delivery: "+order.deliveryAddress+", "+order.deliveryCity]:[]),...order.items.map(i=>i.name+" × "+i.quantity),order.total==null?"Subtotal: "+money(order.subtotal)+" (delivery fee to be confirmed)":"Total: "+money(order.total),"Status: New — Pending confirmation",...(order.notes?["Notes: "+order.notes]:[])];
  const html='<div style="font-family:Arial,sans-serif;background:#fff7fa;padding:20px;color:#49343d"><div style="max-width:560px;margin:auto;background:white;border:1px solid #d8c3a0;border-radius:12px;padding:24px"><h1 style="color:#a66b82;text-align:center">Baked By Netta ♡</h1><h2>New preorder!</h2><p>A customer has just placed an order on your website.</p>'+details.map(d=>'<p>'+esc(d)+'</p>').join("")+'<p><a href="https://bakedbynetta.co/owner.html" style="color:#865265">View order dashboard</a></p></div></div>';
  const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"owner-new-"+order.id},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[to],subject:"You've received a new preorder! 🩷",html,text:details.join("\n")+"\n\nhttps://bakedbynetta.co/owner.html"}),signal:AbortSignal.timeout(5000)});
  if(!response.ok)console.warn("Owner notification rejected",response.status);
@@ -75,6 +76,8 @@ export default async request => {
   const notes = String(data.notes || "").trim().slice(0,1000);
   const pickupDate = String(data.pickupDate || "");
   const fulfillment = String(data.fulfillment || "");
+  const pickupTime=String(data.pickupTime||"");
+  if(!/^(11|12|13|14|15|16|17|18):(00|30)$/.test(pickupTime)||pickupTime>(fulfillment==="delivery"?"17:00":"18:00"))return reply({error:"Choose an available pickup or delivery time."},400);
   const deliveryCity = String(data.deliveryCity || "").trim().slice(0,80);
   const deliveryAddress = String(data.deliveryAddress || "").trim().slice(0,180);
   const items = Array.isArray(data.items) ? data.items : [];
@@ -97,7 +100,7 @@ export default async request => {
   const normalizedCity = deliveryCity.toLowerCase().replace(/\s+/g, " ").replace(/,\s*(ma|massachusetts)$/, "").trim();
   const deliveryFee = fulfillment === "pickup" ? 0 : (normalizedCity === "methuen" || normalizedCity === "lawrence" ? 4 : null);
   const total = deliveryFee === null ? null : subtotal + deliveryFee;
-  const order = { id:randomUUID(), name, phone, email, notes, pickupDate, fulfillment, deliveryCity:fulfillment === "delivery" ? deliveryCity : "", deliveryAddress:fulfillment === "delivery" ? deliveryAddress : "", items:cleanItems, subtotal, deliveryFee, total, status:"New", createdAt:new Date().toISOString() };
+  const order = { id:randomUUID(), name, phone, email, notes, pickupDate, pickupTime, requestedDate:pickupDate, requestedTime:pickupTime, fulfillment, deliveryCity:fulfillment === "delivery" ? deliveryCity : "", deliveryAddress:fulfillment === "delivery" ? deliveryAddress : "", items:cleanItems, subtotal, deliveryFee, total, status:"New", createdAt:new Date().toISOString() };
   // Requests remain pending; inventory is not deducted until the owner confirms the order.
   await store.setJSON("order-" + order.id + ".json", order);
   const [emailStatus]=await Promise.all([sendOrderEmail(order,"New"),notifyOwner(order)]);
