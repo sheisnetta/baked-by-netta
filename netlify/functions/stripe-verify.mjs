@@ -26,3 +26,5 @@ export default async request=>{
  return reply({paid:true,receipt});
  }catch{return reply({error:"Payment verification unavailable"},503);}
 };
+
+// Refresh preview deployment for receipt email configuration.
