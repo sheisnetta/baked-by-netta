@@ -39,7 +39,7 @@ export default async request => {
   for(const blob of blobs){const item=await store.get(blob.key,{type:"json"});if(item)orders.push(item);}
   orders.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
   const inventory=await loadInventory(store);
-  return reply({orders,inventory,availability:await availabilitySettings(store)});
+  return reply({orders,inventory,availability:await availabilitySettings(store),recipes:await store.get("recipes",{type:"json"})||{}});
  }
  if(request.method==="POST"){
   let data;try{data=await request.json();}catch{return reply({error:"Invalid request."},400);}
@@ -49,6 +49,14 @@ export default async request => {
    const order={id:"TEST-"+crypto.randomUUID(),name:"Sample Customer",email,pickupDate:new Date().toISOString().slice(0,10),fulfillment:"pickup",items:[{name:"Chocolate Chip Cookie — 4 cookies",quantity:1}],subtotal:6,total:6};
    const emailStatus=await sendOrderEmail(order,status);
    return reply({ok:emailStatus==="sent",emailStatus,error:emailStatus==="sent"?undefined:"Test email failed. Check Resend logs and API key."},emailStatus==="sent"?200:502);
+  }
+  if(data.action==="recipe"){
+   const recipes=await store.get("recipes",{type:"json"})||{},id=String(data.id||crypto.randomUUID());
+   if(!/^[a-zA-Z0-9-]{1,80}$/.test(id))return reply({error:"Invalid recipe ID."},400);
+   if(data.remove===true){delete recipes[id];await store.setJSON("recipes",recipes);return reply({ok:true});}
+   const p=data.recipe;
+   if(!p||typeof p.name!=="string"||!p.name.trim()||p.name.length>120||!Number.isFinite(p.yield)||p.yield<=0||p.yield>10000||!Array.isArray(p.ingredients)||!p.ingredients.length||p.ingredients.length>100||!p.ingredients.every(i=>i&&typeof i.name==="string"&&i.name.trim()&&i.name.length<=120&&Number.isFinite(i.amount)&&i.amount>0&&["g","oz","cup","tbsp","tsp","ml","each","stick"].includes(i.unit))||typeof p.notes!=="string"||p.notes.length>10000)return reply({error:"Invalid recipe."},400);
+   recipes[id]=p;await store.setJSON("recipes",recipes);return reply({ok:true,id});
   }
   if(data.action==="availability"){
    const s=data.settings,date=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
