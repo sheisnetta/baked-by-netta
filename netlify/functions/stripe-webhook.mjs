@@ -23,7 +23,7 @@ export default async request=>{
  if(order.payment?.status!=="Paid"){order.payment={status:"Paid",method:"Stripe",amount:s.amount_total/100,receivedAt:new Date().toISOString(),updatedAt:new Date().toISOString()};await store.setJSON(key,order);}
  if(!await store.get("stripe-receipt-"+id)){
  if(!process.env.RESEND_API_KEY)return reply({error:"Email not configured"},503);
- const mail=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"stripe-receipt-"+id},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[order.email],subject:(live?"Payment received":"TEST payment received")+" — Baked By Netta ♡",text:(live?"Your payment of $":"Your test payment of $")+(s.amount_total/100).toFixed(2)+" has been verified. "+(live?"":"No real money was charged. ")+"Order "+id+" still awaits owner confirmation."}),signal:AbortSignal.timeout(5000)});
+ const mail=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"stripe-receipt-"+id},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[order.email],subject:(live?"Payment received":"TEST payment received")+" — Baked By Netta ♡",text:(live?"Your payment of $":"Your test payment of $")+(s.amount_total/100).toFixed(2)+" has been verified. "+(live?"":"No real money was charged. ")+"Order BBN-"+id.slice(0,8).toUpperCase()+" still awaits owner confirmation."}),signal:AbortSignal.timeout(5000)});
  if(!mail.ok)return reply({error:"Receipt delivery failed"},503);
  await store.set("stripe-receipt-"+id,"sent");
  }

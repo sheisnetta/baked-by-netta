@@ -21,11 +21,11 @@ export default async request=>{
  try{
  if(await store.get("stripe-receipt-"+id))receipt="sent";
  else if(process.env.RESEND_API_KEY){
- const mail=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"stripe-receipt-"+id},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[order.email],subject:(live?"Payment received":"TEST payment received")+" — Baked By Netta ♡",text:(live?"Your payment of $":"Your test payment of $")+(s.amount_total/100).toFixed(2)+" has been verified. "+(live?"":"No real money was charged. ")+"Order "+id+" still awaits owner confirmation."}),signal:AbortSignal.timeout(5000)});
+ const mail=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"stripe-receipt-"+id},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[order.email],subject:(live?"Payment received":"TEST payment received")+" — Baked By Netta ♡",text:(live?"Your payment of $":"Your test payment of $")+(s.amount_total/100).toFixed(2)+" has been verified. "+(live?"":"No real money was charged. ")+"Order BBN-"+id.slice(0,8).toUpperCase()+" still awaits owner confirmation."}),signal:AbortSignal.timeout(5000)});
  if(mail.ok){await store.set("stripe-receipt-"+id,"sent");receipt="sent";}else receipt="failed";
  }else receipt="not_configured";
  }catch{receipt="failed";}
- return reply({paid:true,receipt,testMode:!live});
+ return reply({paid:true,receipt,testMode:!live,confirmationNumber:"BBN-"+id.slice(0,8).toUpperCase()});
  }catch{return reply({error:"Payment verification unavailable"},503);}
 };
 

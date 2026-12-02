@@ -368,7 +368,7 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
    const data=await r.json();if(!r.ok)throw new Error(data.error||"Your preorder could not be submitted.");
    if(data.checkoutUrl){window.location.assign(data.checkoutUrl);return;}
    form.reset();fillTimes();Object.keys(cart).forEach(k=>delete cart[k]);dateInput.min=minimumDate();deliveryFields.hidden=true;deliveryAddress.required=false;deliveryCity.required=false;
-   status.textContent=data.message+" Request number: "+data.orderId.slice(0,8)+".";renderCart();
+   status.textContent=data.message+" Request number: "+("BBN-"+data.orderId.slice(0,8).toUpperCase())+".";renderCart();
   }catch(err){status.textContent=err.message||"Something went wrong. Please try again.";}
   finally{submit.disabled=false;submit.textContent="♡ Submit Preorder ♡";}
  });
@@ -378,7 +378,7 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
  document.getElementById("card-payment-dismiss").onclick=()=>{paymentBanner.hidden=true;const url=new URL(location.href);url.searchParams.delete("payment");url.searchParams.delete("session_id");history.replaceState(null,"",url);};
  if(paymentResult==="success"){
  paymentTitle.textContent="Verifying your payment…";paymentDetail.textContent="Please do not pay again while we check your payment.";
- fetch("/.netlify/functions/stripe-verify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sessionId:paymentParams.get("session_id")})}).then(async r=>{const d=await r.json();if(r.ok&&d.paid){paymentTitle.textContent=d.testMode?"✓ Test payment received!":"✓ Thank you for your order!";paymentDetail.textContent=(d.testMode?"Test payment verified. ":"Your payment was received successfully. ")+"Your pickup or delivery details still await confirmation."+(d.testMode?" Email: "+(d.receipt||"unknown"):"");}else{paymentTitle.textContent="Payment not yet verified";paymentDetail.textContent="Please contact us before paying again.";}}).catch(()=>{paymentTitle.textContent="Payment verification unavailable";paymentDetail.textContent="Please contact us before paying again.";});
+ fetch("/.netlify/functions/stripe-verify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sessionId:paymentParams.get("session_id")})}).then(async r=>{const d=await r.json();if(r.ok&&d.paid){paymentTitle.textContent=d.testMode?"✓ Test payment received!":"✓ Thank you for your order!";paymentDetail.textContent=(d.testMode?"Test payment verified. ":"Your payment was received successfully. ")+"Your pickup or delivery details still await confirmation."+(d.confirmationNumber?" Confirmation number: "+d.confirmationNumber+".":"")+(d.testMode?" Email: "+(d.receipt||"unknown"):"");}else{paymentTitle.textContent="Payment not yet verified";paymentDetail.textContent="Please contact us before paying again.";}}).catch(()=>{paymentTitle.textContent="Payment verification unavailable";paymentDetail.textContent="Please contact us before paying again.";});
  }else{paymentTitle.textContent="Checkout cancelled";paymentDetail.textContent="Your preorder may still be pending. Please contact us before placing another order.";}
  }
 
