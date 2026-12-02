@@ -1,3 +1,4 @@
+import {availabilitySettings,vacationActive,blockedDate,blockedSlots} from "./availability-settings.mjs";
 import {bookedTimes} from "./get-availability.mjs";
 import { getStore } from "@netlify/blobs";
 const reply=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store"}});
@@ -38,7 +39,7 @@ export default async request => {
   for(const blob of blobs){const item=await store.get(blob.key,{type:"json"});if(item)orders.push(item);}
   orders.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
   const inventory=await loadInventory(store);
-  return reply({orders,inventory});
+  return reply({orders,inventory,availability:await availabilitySettings(store)});
  }
  if(request.method==="POST"){
   let data;try{data=await request.json();}catch{return reply({error:"Invalid request."},400);}
@@ -48,6 +49,11 @@ export default async request => {
    const order={id:"TEST-"+crypto.randomUUID(),name:"Sample Customer",email,pickupDate:new Date().toISOString().slice(0,10),fulfillment:"pickup",items:[{name:"Chocolate Chip Cookie — 4 cookies",quantity:1}],subtotal:6,total:6};
    const emailStatus=await sendOrderEmail(order,status);
    return reply({ok:emailStatus==="sent",emailStatus,error:emailStatus==="sent"?undefined:"Test email failed. Check Resend logs and API key."},emailStatus==="sent"?200:502);
+  }
+  if(data.action==="availability"){
+   const s=data.settings,date=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+   if(!s||typeof s.vacation!=="boolean"||!(s.until===""||date(s.until))||typeof s.message!=="string"||s.message.length>500||!Array.isArray(s.ranges)||s.ranges.length>365||!s.ranges.every(r=>r&&date(r.start)&&date(r.end)&&r.start<=r.end)||!Array.isArray(s.times)||s.times.length>1000||!s.times.every(t=>t&&date(t.date)&&/^(11|12|13|14|15|16|17|18):(00|30)$/.test(t.time)&&t.time<="18:00"))return reply({error:"Invalid availability settings."},400);
+   await store.setJSON("availability-settings",s);return reply({ok:true});
   }
   if(data.action==="catalog"){
    const id=String(data.id||crypto.randomUUID()),productName=String(data.productName||"").trim(),size=String(data.size||"").trim(),group=String(data.group||""),description=String(data.description||"").trim(),price=Number(data.price);
