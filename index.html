@@ -315,6 +315,9 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
  function cartSubtotal(){return products.reduce((sum,p)=>sum+(cart[p.id]||0)*p.price,0);}
  function feePreview(){if(form.elements.fulfillment.value!=="delivery")return 0;const city=deliveryCity.value.trim().toLowerCase().replace(/,\s*(ma|massachusetts)$/,"").trim();return city==="methuen"||city==="lawrence"?4:null;}
  function renderProducts(){
+  const menuLists=document.querySelectorAll("#menu .menu-detail");
+  ["cookie","roll","cupcake"].forEach((group,i)=>{const list=menuLists[i];if(!list)return;list.replaceChildren();for(const name of new Set(products.filter(p=>p.group===group).map(p=>p.name))){const row=document.createElement("div");row.className="price-row";const label=document.createElement("span");label.textContent=name;row.append(label);if(vacationClosed){const prices=document.createElement("span");prices.style.cssText="display:block;text-align:right;white-space:pre-line";prices.textContent=products.filter(p=>p.group===group&&p.name===name).map(p=>p.size+" — "+money(p.price)).join("\n");row.append(prices);}list.append(row);}});
+
   for(const [list,group] of [[cookieList,"cookie"],[rollList,"roll"],[document.getElementById("cupcake-products"),"cupcake"]]){
    list.replaceChildren();
    const grouped=[...new Set(products.filter(p=>p.group===group).map(p=>p.name))];
