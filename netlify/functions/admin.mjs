@@ -1,28 +1,7 @@
 import {bookedTimes} from "./get-availability.mjs";
 import { getStore } from "@netlify/blobs";
 const reply=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store"}});
-const defaults = {
-  chocchip4: { name: "Chocolate Chip Cookie — 4 cookies", price: 6, stock: 0 },
-  chocchip6: { name: "Chocolate Chip Cookie — 6 cookies", price: 9, stock: 0 },
-  chocchip12: { name: "Chocolate Chip Cookie — 12 cookies", price: 16, stock: 0 },
-  sugar4: { name: "Sugar Cookie — 4 cookies", price: 6, stock: 0 },
-  sugar6: { name: "Sugar Cookie — 6 cookies", price: 9, stock: 0 },
-  sugar12: { name: "Sugar Cookie — 12 cookies", price: 16, stock: 0 },
-  churro4: { name: "Churro Cookie — 4 cookies", price: 6, stock: 0 },
-  churro6: { name: "Churro Cookie — 6 cookies", price: 9, stock: 0 },
-  churro12: { name: "Churro Cookie — 12 cookies", price: 16, stock: 0 },
-  coffeecake4: { name: "Coffee Cake Cookie — 4 cookies", price: 7, stock: 0 },
-  coffeecake6: { name: "Coffee Cake Cookie — 6 cookies", price: 10, stock: 0 },
-  coffeecake12: { name: "Coffee Cake Cookie — 12 cookies", price: 17, stock: 0 },
-  classic2: { name: "Classic Cinnamon Roll — 2 rolls", price: 9, stock: 0 },
-  classic4: { name: "Classic Cinnamon Roll — 4 rolls", price: 18, stock: 0 },
-  biscoff2: { name: "Biscoff Cinnamon Roll — 2 rolls", price: 12, stock: 0 },
-  biscoff4: { name: "Biscoff Cinnamon Roll — 4 rolls", price: 19, stock: 0 },
-  cupbiscoff4: { name: "Biscoff Cupcake — 4 cupcakes", price: 14, stock: 3 },
-  cupbiscoff6: { name: "Biscoff Cupcake — 6 cupcakes", price: 20, stock: 3 },
-  cupbanana4: { name: "Banana Pudding Cupcake — 4 cupcakes", price: 14, stock: 3 },
-  cupbanana6: { name: "Banana Pudding Cupcake — 6 cupcakes", price: 20, stock: 3 }
-};
+import {loadCatalog,loadInventory} from "./catalog.mjs";
 function authorized(request) { const secret=process.env.ADMIN_PASSWORD; return Boolean(secret && request.headers.get("authorization")==="Bearer "+secret); }
 
 function displayTime(t){if(!t)return "To be arranged";const [h,m]=t.split(":").map(Number);return (h%12||12)+":"+String(m).padStart(2,"0")+" "+(h>=12?"PM":"AM");}
@@ -53,12 +32,12 @@ async function sendOrderEmail(order,status){
 export default async request => {
  if(!authorized(request)) return reply({error:"Unauthorized. Check the owner password."},401);
  const store=getStore({name:"baked-by-netta-store",consistency:"strong"});
+ const defaults=await loadCatalog(store);
  if(request.method==="GET"){
   const {blobs=[]}=await store.list({prefix:"order-"}),orders=[];
   for(const blob of blobs){const item=await store.get(blob.key,{type:"json"});if(item)orders.push(item);}
   orders.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
-  const saved=await store.get("inventory",{type:"json"});
-  const inventory=Object.fromEntries(Object.entries(defaults).map(([id,p])=>[id,{...p,stock:Number.isInteger(Number(saved?.[id]?.stock))&&Number(saved[id].stock)>=0?Number(saved[id].stock):p.stock}]));
+  const inventory=await loadInventory(store);
   return reply({orders,inventory});
  }
  if(request.method==="POST"){
@@ -69,6 +48,13 @@ export default async request => {
    const order={id:"TEST-"+crypto.randomUUID(),name:"Sample Customer",email,pickupDate:new Date().toISOString().slice(0,10),fulfillment:"pickup",items:[{name:"Chocolate Chip Cookie — 4 cookies",quantity:1}],subtotal:6,total:6};
    const emailStatus=await sendOrderEmail(order,status);
    return reply({ok:emailStatus==="sent",emailStatus,error:emailStatus==="sent"?undefined:"Test email failed. Check Resend logs and API key."},emailStatus==="sent"?200:502);
+  }
+  if(data.action==="catalog"){
+   const id=String(data.id||crypto.randomUUID()),productName=String(data.productName||"").trim(),size=String(data.size||"").trim(),group=String(data.group||""),description=String(data.description||"").trim(),price=Number(data.price);
+   if(!/^[a-zA-Z0-9-]{1,80}$/.test(id)||!productName||productName.length>100||!size||size.length>60||!["cookie","roll","cupcake"].includes(group)||description.length>1000||!Number.isFinite(price)||price<=0||price>10000||Math.abs(price*100-Math.round(price*100))>0.00001||typeof data.hidden!=="boolean")return reply({error:"Invalid product details."},400);
+   const saved=await store.get("catalog",{type:"json"})||{};
+   saved[id]={id,productName,name:productName+" — "+size,size,group,description,price,hidden:data.hidden,stock:defaults[id]?.stock??0};
+   await store.setJSON("catalog",saved);return reply({ok:true,id});
   }
   if(data.action==="inventory"){
    const current=await store.get("inventory",{type:"json"})||{},id=String(data.id||""),stock=Number(data.stock);
