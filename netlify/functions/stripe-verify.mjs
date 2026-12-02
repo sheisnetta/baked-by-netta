@@ -15,7 +15,7 @@ export default async request=>{
  const store=getStore({name:productionDeploy?"baked-by-netta-store":"baked-by-netta-test-store",consistency:"strong"}),key="order-"+id+".json",order=await store.get(key,{type:"json"});
  if(!order||order.stripeSessionId!==s.id||s.client_reference_id!==id||s.livemode!==live||s.currency!=="usd"||s.amount_total!==Math.round(order.total*100))return reply({error:"Payment details do not match"},409);
  if(s.payment_status!=="paid"||s.status!=="complete")return reply({paid:false});
- if(order.payment?.status==="Refunded")return reply({paid:false,refunded:true});
+ if(["Refunded","Refund Pending"].includes(order.payment?.status))return reply({paid:false,refunded:true});
  if(order.payment?.status!=="Paid"){order.payment={status:"Paid",method:"Stripe",amount:s.amount_total/100,receivedAt:new Date().toISOString(),updatedAt:new Date().toISOString()};await store.setJSON(key,order);}
  let receipt="pending";
  try{

@@ -18,7 +18,7 @@ export default async request=>{
  const store=getStore({name:productionDeploy?"baked-by-netta-store":"baked-by-netta-test-store",consistency:"strong"}),key="order-"+id+".json",order=await store.get(key,{type:"json"});
  if(!order)return reply({error:"Order not yet available"},503);
  if(order.stripeSessionId!==s.id||s.client_reference_id!==id||s.currency!=="usd"||s.amount_total!==Math.round(order.total*100))return reply({error:"Order mismatch"},409);
- if(order.payment?.status==="Refunded")return reply({ok:true});
+ if(["Refunded","Refund Pending"].includes(order.payment?.status))return reply({ok:true});
  if(s.payment_status==="paid"&&s.status==="complete"){
  if(order.payment?.status!=="Paid"){order.payment={status:"Paid",method:"Stripe",amount:s.amount_total/100,receivedAt:new Date().toISOString(),updatedAt:new Date().toISOString()};await store.setJSON(key,order);}
  if(!await store.get("stripe-receipt-"+id)){

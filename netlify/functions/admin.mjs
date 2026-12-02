@@ -22,8 +22,8 @@ async function sendOrderEmail(order,status){
  const details=["Order number: "+order.id,(order.status==="New"?"Preferred schedule: ":"Scheduled date/time: ")+order.pickupDate+" at "+displayTime(order.pickupTime),"Method: "+(order.fulfillment==="delivery"?"Local delivery":"Pickup"),...(order.items||[]).map(i=>i.name+" × "+i.quantity),order.total==null?"Subtotal: "+money(order.subtotal)+" (delivery fee to be confirmed)":"Total: "+money(order.total)];
  const venmo="https://www.venmo.com/u/BakedByNetta_",paypal="https://www.paypal.me/Robynettaa";
  const paymentMessage=order.total==null?"PAYMENT REQUIRED: Please wait for me to confirm your final total, including delivery, before submitting full payment via Venmo or PayPal.":"PAYMENT REQUIRED: Please submit your full payment of "+money(order.total)+" via Venmo or PayPal to secure your preorder.";
- const paymentHtml=status==="Confirmed"&&order.payment?.status!=="Paid"?'<div style="margin:20px 0;text-align:center"><p><strong>'+esc(paymentMessage)+'</strong></p><a href="'+venmo+'" style="display:inline-block;background:#008cff;color:white;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:bold;margin:4px">Pay with Venmo</a> <a href="'+paypal+'" style="display:inline-block;background:#ffc439;color:#003087;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:bold;margin:4px">Pay with PayPal</a></div>':"";
- const paymentText=status==="Confirmed"&&order.payment?.status!=="Paid"?"\n\n"+paymentMessage+"\nVenmo: "+venmo+"\nPayPal: "+paypal:"";
+ const paymentHtml=status==="Confirmed"&&!order.stripeSessionId&&order.payment?.status!=="Paid"?'<div style="margin:20px 0;text-align:center"><p><strong>'+esc(paymentMessage)+'</strong></p><a href="'+venmo+'" style="display:inline-block;background:#008cff;color:white;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:bold;margin:4px">Pay with Venmo</a> <a href="'+paypal+'" style="display:inline-block;background:#ffc439;color:#003087;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:bold;margin:4px">Pay with PayPal</a></div>':"";
+ const paymentText=status==="Confirmed"&&!order.stripeSessionId&&order.payment?.status!=="Paid"?"\n\n"+paymentMessage+"\nVenmo: "+venmo+"\nPayPal: "+paypal:"";
  const html='<div style="font-family:Arial,sans-serif;background:#fff7fa;padding:20px;color:#49343d"><div style="max-width:560px;margin:auto;background:white;border:1px solid #d8c3a0;border-radius:12px;padding:24px"><h1 style="color:#a66b82;text-align:center;font-family:Georgia,serif">Baked By Netta ♡</h1><p>Hi '+esc(first)+',</p><p>'+esc(message)+'</p><div style="background:#faedf2;padding:12px;border-radius:8px">'+details.map(d=>'<p>'+esc(d)+'</p>').join("")+'</div>'+paymentHtml+'<p><a href="https://bakedbynetta.co" style="color:#865265">'+(status==="Completed"?"Leave a review":"Visit my website")+'</a></p><p>With love,<br>Baked By Netta ♡</p></div></div>';
  if(!process.env.RESEND_API_KEY)return "failed";
  const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"order-"+order.id+"-"+status},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[order.email],subject,html,text:"Hi "+first+",\n\n"+message+"\n\n"+details.join("\n")+paymentText+"\n\nhttps://bakedbynetta.co\n\nWith love,\nBaked By Netta ♡"}),signal:AbortSignal.timeout(5000)});
@@ -86,6 +86,42 @@ export default async request => {
    const old=order.pickupDate+" at "+displayTime(order.pickupTime);order.requestedDate??=order.pickupDate;order.requestedTime??=order.pickupTime||null;order.pickupDate=date;order.pickupTime=time;await store.setJSON(key,order);
    let emailStatus="skipped";if(order.email){try{const method=order.fulfillment==="delivery"?"delivery":"pickup";const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"schedule-"+id+"-"+crypto.randomUUID()},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[order.email],subject:"Your "+method+" schedule has been updated ♡",text:"Hi "+order.name.split(" ")[0]+",\n\nYour "+method+" schedule has been updated.\nPrevious: "+old+"\nUpdated: "+date+" at "+displayTime(time)+" (Eastern time)\n\nIf this time does not work for you, please let me know. Thank you for supporting Baked By Netta! ♡"}),signal:AbortSignal.timeout(5000)});emailStatus=response.ok?"sent":"failed";}catch{emailStatus="failed";}}
    return reply({ok:true,emailStatus});
+  }
+  if(data.action==="stripe-refund"){
+   const id=String(data.id||"");
+   if(!/^[0-9a-f-]{36}$/i.test(id)||data.confirm!==true)return reply({error:"Confirm the refund first."},400);
+   const key="order-"+id+".json",order=await store.get(key,{type:"json"});
+   if(!order?.stripeSessionId||!["Paid","Refund Pending","Refunded"].includes(order.payment?.status))return reply({error:"No verified Stripe payment available to refund."},409);
+   if(order.payment.status==="Refunded")return reply({ok:true,refundStatus:"succeeded"});
+   const apiKey=process.env.STRIPE_SECRET_KEY;
+   if(!(productionDeploy?/^(sk|rk)_live_/:/^sk_test_/).test(apiKey||""))return reply({error:"Stripe key unavailable."},503);
+   const headers={Authorization:"Bearer "+apiKey};
+   try{
+    const sr=await fetch("https://api.stripe.com/v1/checkout/sessions/"+encodeURIComponent(order.stripeSessionId),{headers,signal:AbortSignal.timeout(7000)});
+    if(!sr.ok)return reply({error:"Unable to verify original Stripe payment."},502);
+    const s=await sr.json(),amount=Math.round(order.total*100);
+    if(s.id!==order.stripeSessionId||s.metadata?.order_id!==id||s.client_reference_id!==id||s.livemode!==productionDeploy||s.currency!=="usd"||s.amount_total!==amount||s.payment_status!=="paid"||typeof s.payment_intent!=="string"||!Number.isSafeInteger(amount)||amount<=0)return reply({error:"Original payment details do not match."},409);
+    let refund;
+    if(order.payment.refundId){
+     const rr=await fetch("https://api.stripe.com/v1/refunds/"+encodeURIComponent(order.payment.refundId),{headers,signal:AbortSignal.timeout(7000)});
+     if(!rr.ok)return reply({error:"Unable to check existing refund. Do not submit another refund in Stripe."},502);
+     refund=await rr.json();
+    }else{
+     const rr=await fetch("https://api.stripe.com/v1/refunds",{method:"POST",headers:{...headers,"Content-Type":"application/x-www-form-urlencoded","Idempotency-Key":"full-refund-"+id},body:new URLSearchParams({payment_intent:s.payment_intent,amount:String(amount),"metadata[order_id]":id}),signal:AbortSignal.timeout(7000)});
+     refund=await rr.json();
+     if(!rr.ok)return reply({error:rr.status===403?"Stripe key needs refund write permission. No refund was confirmed.": "Stripe did not confirm the refund: "+String(refund.error?.message||"Check Stripe before retrying.").slice(0,300)},502);
+    }
+    if(refund.payment_intent!==s.payment_intent||refund.amount!==amount||refund.currency!=="usd"||!refund.id)return reply({error:"Refund details mismatch. Check Stripe before retrying."},409);
+    const fresh=await store.get(key,{type:"json"});
+    if(!fresh)return reply({error:"Refund submitted but order unavailable; check Stripe."},503);
+    fresh.payment={...fresh.payment,refundId:refund.id,refundStatus:refund.status,updatedAt:new Date().toISOString(),status:refund.status==="succeeded"?"Refunded":refund.status==="failed"||refund.status==="canceled"?"Paid":"Refund Pending",amount:refund.status==="succeeded"?0:amount/100};
+    await store.setJSON(key,fresh);
+    let emailStatus="skipped";
+    if(refund.status==="succeeded"&&fresh.email&&process.env.RESEND_API_KEY){
+     try{const mail=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"refund-email-"+refund.id},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[fresh.email],subject:"Refund issued — Baked By Netta ♡",text:"Your payment refund of $"+(amount/100).toFixed(2)+" for order "+id+" has been issued to your original payment method. Your bank may take several business days to post it."}),signal:AbortSignal.timeout(5000)});emailStatus=mail.ok?"sent":"failed";}catch{emailStatus="failed";}
+    }
+    return reply({ok:true,refundStatus:refund.status,emailStatus});
+   }catch{return reply({error:"Refund outcome could not be verified. Use the same refund button to check again; do not issue a separate refund."},503);}
   }
   if(data.action==="payment"){
    const id=String(data.id||""),status=String(data.paymentStatus||""),method=String(data.method||""),amount=Number(data.amount);
