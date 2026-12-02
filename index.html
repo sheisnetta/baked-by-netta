@@ -190,7 +190,7 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
 <label for="delivery-city">City / town</label><input id="delivery-city" name="deliveryCity" autocomplete="address-level2" maxlength="80">
 <p class="small">Methuen and Lawrence delivery is $4. Delivery fees for surrounding cities vary by location and will be confirmed with you.</p>
 </div>
-<label for="pickup-date">Preferred pickup or delivery date (at least 2 days in advance)</label><input id="pickup-date" name="pickupDate" type="date" required>
+<label for="pickup-date">Preferred pickup or delivery date (at least 2 days in advance)</label><input id="pickup-date" name="pickupDate" type="date" required><label for="pickup-time">Preferred time (subject to confirmation)</label><select id="pickup-time" name="pickupTime" required><option value="">Choose a time</option></select>
 <label for="order-notes">Order notes (optional)</label><textarea id="order-notes" name="notes" maxlength="1000" placeholder="Flavors or other details…"></textarea>
 <div class="checkout-note"><strong>Order Confirmation:</strong> I will contact you within 24 hours regarding your order. Your order and preferred date are not confirmed until I contact you. Please wait for me to confirm availability and pickup or delivery details before considering your order finalized. No payment is collected when you submit this request.</div>
 <p style="font-size:.85rem;text-align:center;margin:16px 0">Please review the <a href="#allergy-policy" data-policy="allergy-policy">food allergy notice</a> and <a href="#refund-policy" data-policy="refund-policy">cancellation &amp; refund policy</a> before ordering.</p><div style="text-align:center"><button class="cart-button" id="place-order" type="submit">♡ Submit Preorder ♡</button></div>
@@ -328,8 +328,9 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
  function enforceDate(){dateInput.min=minimumDate();if(dateInput.value && dateInput.value<dateInput.min){dateInput.value="";dateWarning.textContent="Please choose a date at least 2 days in advance. Earliest available: "+dateInput.min+".";}else if(dateInput.value){dateWarning.textContent="";}}
  dateInput.addEventListener("input",enforceDate);dateInput.addEventListener("change",enforceDate);dateInput.addEventListener("focus",()=>{dateInput.min=minimumDate();});
  const deliveryFields=document.getElementById("delivery-fields"),deliveryAddress=document.getElementById("delivery-address"),deliveryCity=document.getElementById("delivery-city");
+ const timeInput=document.getElementById("pickup-time");function fillTimes(){const old=timeInput.value;timeInput.replaceChildren(new Option("Choose a time",""));for(let m=660;m<=(form.elements.fulfillment.value==="delivery"?1020:1080);m+=30){const h=Math.floor(m/60),v=String(h).padStart(2,"0")+":"+String(m%60).padStart(2,"0");timeInput.add(new Option((h%12||12)+":"+v.slice(3)+" "+(h>=12?"PM":"AM"),v));}timeInput.value=old;if(!timeInput.value)timeInput.value="";}fillTimes();
  form.querySelectorAll('input[name="fulfillment"]').forEach(r=>r.addEventListener("change",()=>{
-  const delivery=form.elements.fulfillment.value==="delivery";deliveryFields.hidden=!delivery;deliveryAddress.required=delivery;deliveryCity.required=delivery;renderCart();
+  const delivery=form.elements.fulfillment.value==="delivery";deliveryFields.hidden=!delivery;deliveryAddress.required=delivery;deliveryCity.required=delivery;fillTimes();renderCart();
  }));
  function cartSubtotal(){return products.reduce((sum,p)=>sum+(cart[p.id]||0)*p.price,0);}
  function feePreview(){if(form.elements.fulfillment.value!=="delivery")return 0;const city=deliveryCity.value.trim().toLowerCase().replace(/,\s*(ma|massachusetts)$/,"").trim();return city==="methuen"||city==="lawrence"?4:null;}
@@ -379,7 +380,7 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
   if(fulfillment==="delivery"&&(!city||!address)){status.textContent="Please enter your delivery address and city or town.";return;}
   submit.disabled=true;submit.textContent="Sending preorder…";
   try{
-   const payload={name:form.elements.namedItem("name").value,phone:form.elements.namedItem("phone").value,email:form.elements.namedItem("email").value,notes:form.elements.namedItem("notes").value,pickupDate,fulfillment,deliveryCity:city,deliveryAddress:address,items};
+   const payload={name:form.elements.namedItem("name").value,phone:form.elements.namedItem("phone").value,email:form.elements.namedItem("email").value,notes:form.elements.namedItem("notes").value,pickupDate,pickupTime:timeInput.value,fulfillment,deliveryCity:city,deliveryAddress:address,items};
    const r=await fetch("/.netlify/functions/submit-order",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
    const data=await r.json();if(!r.ok)throw new Error(data.error||"Your preorder could not be submitted.");
    form.reset();Object.keys(cart).forEach(k=>delete cart[k]);dateInput.min=minimumDate();deliveryFields.hidden=true;deliveryAddress.required=false;deliveryCity.required=false;
