@@ -3,7 +3,7 @@ const reply=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Contro
 export default async request=>{
  if(request.method!=="POST")return reply({error:"Method not allowed"},405);
  const live=process.env.CONTEXT==="production";
- if(!process.env.STRIPE_SECRET_KEY?.startsWith(live?"sk_live_":"sk_test_")||(live&&process.env.STRIPE_LIVE_ENABLED!=="true"))return reply({error:"Test checkout unavailable"},503);
+ if(!process.env.STRIPE_SECRET_KEY?.startsWith(live?"sk_live_":"sk_test_"))return reply({error:"Payment verification unavailable"},503);
  try{
  const {sessionId}=await request.json();
  if(typeof sessionId!=="string"||!(live?/^cs_live_[a-zA-Z0-9]+$/:/^cs_test_[a-zA-Z0-9]+$/).test(sessionId))return reply({error:"Invalid session"},400);
