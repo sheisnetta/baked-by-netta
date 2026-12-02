@@ -10,7 +10,7 @@ export default async request=>{
  if(!response.ok)return reply({error:"Unable to verify payment"},502);
  const s=await response.json(),id=s.metadata?.order_id;
  if(!/^[0-9a-f-]{36}$/i.test(id||""))return reply({error:"Order not found"},404);
- const store=getStore({name:"baked-by-netta-store",consistency:"strong"}),key="order-"+id+".json",order=await store.get(key,{type:"json"});
+ const store=getStore({name:process.env.CONTEXT==="production"?"baked-by-netta-store":"baked-by-netta-test-store",consistency:"strong"}),key="order-"+id+".json",order=await store.get(key,{type:"json"});
  if(!order||order.stripeSessionId!==s.id||s.client_reference_id!==id||s.livemode!==false||s.currency!=="usd"||s.amount_total!==Math.round(order.total*100))return reply({error:"Payment details do not match"},409);
  if(s.payment_status!=="paid"||s.status!=="complete")return reply({paid:false});
  if(order.payment?.status==="Refunded")return reply({paid:false,refunded:true});
