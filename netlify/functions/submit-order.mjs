@@ -1,3 +1,4 @@
+import {stripeCheckout} from "./stripe-checkout.mjs";
 import {availabilitySettings,vacationActive,blockedDate,blockedSlots} from "./availability-settings.mjs";
 import {bookedTimes} from "./get-availability.mjs";
 import { getStore } from "@netlify/blobs";
@@ -87,9 +88,14 @@ export default async request => {
   if (fulfillment === "delivery" && !["methuen", "lawrence"].includes(normalizedCity)) return reply({error:"Delivery is available only in Methuen and Lawrence, Massachusetts. Please choose pickup."},400);
   const deliveryFee = fulfillment === "pickup" ? 0 : 4;
   const total = deliveryFee === null ? null : subtotal + deliveryFee;
-  const order = { id:randomUUID(), name, phone, email, notes, pickupDate, pickupTime, requestedDate:pickupDate, requestedTime:pickupTime, fulfillment, deliveryCity:fulfillment === "delivery" ? deliveryCity : "", deliveryAddress:fulfillment === "delivery" ? deliveryAddress : "", items:cleanItems, subtotal, deliveryFee, total, status:"New", createdAt:new Date().toISOString() };
+  const paymentMethod=String(data.paymentMethod||"Venmo");if(!["Venmo","PayPal","Stripe"].includes(paymentMethod))return reply({error:"Choose a payment method."},400);
+  const order = { paymentPreference:paymentMethod,id:randomUUID(), name, phone, email, notes, pickupDate, pickupTime, requestedDate:pickupDate, requestedTime:pickupTime, fulfillment, deliveryCity:fulfillment === "delivery" ? deliveryCity : "", deliveryAddress:fulfillment === "delivery" ? deliveryAddress : "", items:cleanItems, subtotal, deliveryFee, total, status:"New", createdAt:new Date().toISOString() };
   // Requests remain pending; inventory is not deducted until the owner confirms the order.
   if((await bookedTimes(store,pickupDate)).includes(pickupTime))return reply({error:"That time is already booked. Please choose another time."},409);
+  if(paymentMethod==="Stripe"){
+   if(process.env.CONTEXT==="production"||!process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_"))return reply({error:"Card checkout is not available in this environment."},503);
+   try{const origin=new URL(request.url).origin;const session=await stripeCheckout(order,origin);order.stripeSessionId=session.id;order.payment={status:"Unpaid",method:"Stripe",amount:0};await store.setJSON("order-"+order.id+".json",order);return reply({ok:true,orderId:order.id,checkoutUrl:session.url},201);}catch{return reply({error:"Unable to start test card checkout."},503);}
+  }
   await store.setJSON("order-" + order.id + ".json", order);
   const [emailStatus]=await Promise.all([sendOrderEmail(order,"New"),notifyOwner(order)]);
   const message = deliveryFee === null
