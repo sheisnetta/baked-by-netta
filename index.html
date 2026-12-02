@@ -155,7 +155,7 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
 </head><body><div class="wrap">
 <div class="topline">♡ &nbsp; SWEET TREATS. BIG LOVE. &nbsp; ♡</div>
 <header><div class="kicker">Small-batch homemade treats</div><h1>Baked By Netta</h1><p class="tag">A little sweetness in every bite</p></header>
-<nav><a href="#home">Home</a><a href="#menu">Menu</a><a href="#preorder">Preorder / Cart</a><a href="#payment">Payments</a><a href="#reviews">Reviews</a></nav>
+<nav><a href="#home">Home</a><a href="#menu">Menu</a><a href="#preorder">Preorder / Cart</a><a href="#payment">Payments</a><a href="#reviews">Reviews</a></nav><aside id="vacation-banner" hidden role="status" style="background:#f5dce5;color:#63394b;text-align:center;padding:24px 16px;border-bottom:2px solid #c49c66"><strong style="font-size:1.35rem">♡ Taking a little baking break ♡</strong><p id="vacation-message" style="margin:10px auto;max-width:650px"></p><p id="vacation-until"></p><strong>Preorders are temporarily closed. Feel free to browse our menu!</strong></aside>
 <section class="intro" id="home"><div class="hero-art cookie-photo"><img src="./IMG_8599.jpeg" alt="Baked By Netta Coffee Cake Cookie"></div><div class="hero-copy"><h2>A Little<br>Something Sweet</h2><p>Small-batch favorites for your sweetest moments.</p><a class="btn primary" href="#menu">Shop the Menu</a></div></section>
 <section class="menu" id="menu"><h2 class="section-title">♡ Menu ♡</h2><div class="menu-accordions">
 <details><summary>Cookies</summary><div class="menu-detail">
@@ -298,6 +298,7 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
  let products=[];
  const cart={};let inventory={};
  const cookieList=document.getElementById("cookie-products"),rollList=document.getElementById("roll-products");
+ let vacationClosed=false;
  const cartItems=document.getElementById("cart-items"),totalEl=document.getElementById("cart-total"),status=document.getElementById("preorder-status");
  const form=document.getElementById("preorder-form"),submit=document.getElementById("place-order");
  const money=n=>"$"+Number(n).toFixed(2);
@@ -347,10 +348,10 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
  }
  deliveryCity.addEventListener("input",renderCart);
  async function loadInventory(){
-  try{const r=await fetch("/.netlify/functions/get-inventory",{cache:"no-store"});const data=await r.json();if(!r.ok)throw new Error();inventory=data.inventory||{};products=Object.entries(inventory).map(([id,p])=>({id,name:p.productName,size:p.size,price:p.price,group:p.group,description:p.description||""}));for(const id of Object.keys(cart))if(!inventory[id])delete cart[id];renderProducts();renderCart();}
+  try{const r=await fetch("/.netlify/functions/get-inventory",{cache:"no-store"});const data=await r.json();if(!r.ok)throw new Error();vacationClosed=!!data.vacation?.active;document.getElementById("vacation-banner").hidden=!vacationClosed;document.getElementById("vacation-message").textContent=data.vacation?.message||"";document.getElementById("vacation-until").textContent=data.vacation?.until?"Closed through "+new Date(data.vacation.until+"T12:00:00").toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"}):"";document.getElementById("preorder").hidden=vacationClosed;document.getElementById("preorder").style.display=vacationClosed?"none":"";document.querySelector('nav a[href="#preorder"]').hidden=vacationClosed;inventory=data.inventory||{};products=Object.entries(inventory).map(([id,p])=>({id,name:p.productName,size:p.size,price:p.price,group:p.group,description:p.description||""}));for(const id of Object.keys(cart))if(!inventory[id])delete cart[id];renderProducts();renderCart();}
   catch{cookieList.textContent="Availability is temporarily unavailable. Please try again shortly.";rollList.textContent="";document.getElementById("cupcake-products").textContent="";}
  }
- form.addEventListener("submit",async e=>{
+ form.addEventListener("submit",async e=>{if(vacationClosed){e.preventDefault();return;}
   e.preventDefault();status.textContent="";
   const items=products.filter(p=>cart[p.id]).map(p=>({id:p.id,quantity:cart[p.id]}));
   if(!items.length){status.textContent="Please add at least one item to your cart.";return;}
