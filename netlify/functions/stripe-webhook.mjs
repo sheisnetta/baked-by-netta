@@ -13,7 +13,7 @@ export default async request=>{
  const event=JSON.parse(raw),s=event.data?.object;
  if(event.livemode!==false||!["checkout.session.completed","checkout.session.async_payment_succeeded","checkout.session.expired","checkout.session.async_payment_failed"].includes(event.type))return reply({ok:true});
  const id=s?.metadata?.order_id;if(!/^[0-9a-f-]{36}$/i.test(id||""))return reply({ok:true});
- const store=getStore({name:"baked-by-netta-store",consistency:"strong"}),key="order-"+id+".json",order=await store.get(key,{type:"json"});
+ const store=getStore({name:process.env.CONTEXT==="production"?"baked-by-netta-store":"baked-by-netta-test-store",consistency:"strong"}),key="order-"+id+".json",order=await store.get(key,{type:"json"});
  if(!order)return reply({error:"Order not yet available"},503);
  if(order.stripeSessionId!==s.id||s.client_reference_id!==id||s.currency!=="usd"||s.amount_total!==Math.round(order.total*100))return reply({error:"Order mismatch"},409);
  if(order.payment?.status==="Refunded")return reply({ok:true});
