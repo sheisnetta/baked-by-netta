@@ -295,28 +295,7 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
 </script>
 <script>
 (() => {
- const products=[
-  {id:"chocchip4",name:"Chocolate Chip Cookie",size:"4 cookies",price:6,group:"cookie"},
-  {id:"chocchip6",name:"Chocolate Chip Cookie",size:"6 cookies",price:9,group:"cookie"},
-  {id:"chocchip12",name:"Chocolate Chip Cookie",size:"12 cookies",price:16,group:"cookie"},
-  {id:"sugar4",name:"Sugar Cookie",size:"4 cookies",price:6,group:"cookie"},
-  {id:"sugar6",name:"Sugar Cookie",size:"6 cookies",price:9,group:"cookie"},
-  {id:"sugar12",name:"Sugar Cookie",size:"12 cookies",price:16,group:"cookie"},
-  {id:"churro4",name:"Churro Cookie",size:"4 cookies",price:6,group:"cookie"},
-  {id:"churro6",name:"Churro Cookie",size:"6 cookies",price:9,group:"cookie"},
-  {id:"churro12",name:"Churro Cookie",size:"12 cookies",price:16,group:"cookie"},
-  {id:"coffeecake4",name:"Coffee Cake Cookie",size:"4 cookies",price:7,group:"cookie"},
-  {id:"coffeecake6",name:"Coffee Cake Cookie",size:"6 cookies",price:10,group:"cookie"},
-  {id:"coffeecake12",name:"Coffee Cake Cookie",size:"12 cookies",price:17,group:"cookie"},
-  {id:"classic2",name:"Classic Cinnamon Roll",size:"2 rolls",price:9,group:"roll"},
-  {id:"classic4",name:"Classic Cinnamon Roll",size:"4 rolls",price:18,group:"roll"},
-  {id:"biscoff2",name:"Biscoff Cinnamon Roll",size:"2 rolls",price:12,group:"roll"},
-  {id:"biscoff4",name:"Biscoff Cinnamon Roll",size:"4 rolls",price:19,group:"roll"},
-  {id:"cupbiscoff4",name:"Biscoff Cupcake",size:"4 cupcakes",price:14,group:"cupcake"},
-  {id:"cupbiscoff6",name:"Biscoff Cupcake",size:"6 cupcakes",price:20,group:"cupcake"},
-  {id:"cupbanana4",name:"Banana Pudding Cupcake",size:"4 cupcakes",price:14,group:"cupcake"},
-  {id:"cupbanana6",name:"Banana Pudding Cupcake",size:"6 cupcakes",price:20,group:"cupcake"}
- ];
+ let products=[];
  const cart={};let inventory={};
  const cookieList=document.getElementById("cookie-products"),rollList=document.getElementById("roll-products");
  const cartItems=document.getElementById("cart-items"),totalEl=document.getElementById("cart-total"),status=document.getElementById("preorder-status");
@@ -368,7 +347,7 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
  }
  deliveryCity.addEventListener("input",renderCart);
  async function loadInventory(){
-  try{const r=await fetch("/.netlify/functions/get-inventory",{cache:"no-store"});const data=await r.json();if(!r.ok)throw new Error();inventory=data.inventory||{};renderProducts();renderCart();}
+  try{const r=await fetch("/.netlify/functions/get-inventory",{cache:"no-store"});const data=await r.json();if(!r.ok)throw new Error();inventory=data.inventory||{};products=Object.entries(inventory).map(([id,p])=>({id,name:p.productName,size:p.size,price:p.price,group:p.group,description:p.description||""}));for(const id of Object.keys(cart))if(!inventory[id])delete cart[id];renderProducts();renderCart();}
   catch{cookieList.textContent="Availability is temporarily unavailable. Please try again shortly.";rollList.textContent="";document.getElementById("cupcake-products").textContent="";}
  }
  form.addEventListener("submit",async e=>{
