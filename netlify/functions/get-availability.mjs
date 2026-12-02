@@ -7,7 +7,7 @@ export async function bookedTimes(store,date,exclude=""){
  if(o.stripeSessionId&&o.payment?.status==="Unpaid"){
  if(["Expired","Failed"].includes(o.payment.checkoutStatus))continue;
  const due=o.stripeExpiresAt?o.stripeExpiresAt*1000:Date.parse(o.createdAt)+1800000;
- if(Date.now()>=due&&process.env.STRIPE_SECRET_KEY?.startsWith(process.env.CONTEXT==="production"?"sk_live_":"sk_test_")){
+ if(Date.now()>=due&&(process.env.CONTEXT==="production"?/^(sk|rk)_live_/:/^sk_test_/).test(process.env.STRIPE_SECRET_KEY||"")){
  try{const r=await fetch("https://api.stripe.com/v1/checkout/sessions/"+encodeURIComponent(o.stripeSessionId),{headers:{Authorization:"Bearer "+process.env.STRIPE_SECRET_KEY},signal:AbortSignal.timeout(3000)});if(r.ok){const s=await r.json();if(s.id===o.stripeSessionId&&s.metadata?.order_id===o.id&&s.status==="expired"&&s.payment_status==="unpaid")continue;}}catch{}
  }
  }
