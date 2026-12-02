@@ -3,7 +3,15 @@ import {getStore} from "@netlify/blobs";
 export async function bookedTimes(store,date,exclude=""){
  const times=new Set();
  const {blobs=[]}=await store.list({prefix:"order-"});
- for(const blob of blobs){const o=await store.get(blob.key,{type:"json"});if(o&&o.id!==exclude&&o.status!=="Cancelled"&&o.pickupDate===date&&o.pickupTime)times.add(o.pickupTime);}
+ for(const blob of blobs){const o=await store.get(blob.key,{type:"json"});if(!o||o.id===exclude||o.status==="Cancelled"||o.pickupDate!==date||!o.pickupTime)continue;
+ if(o.stripeSessionId&&o.payment?.status==="Unpaid"){
+ if(["Expired","Failed"].includes(o.payment.checkoutStatus))continue;
+ const due=o.stripeExpiresAt?o.stripeExpiresAt*1000:Date.parse(o.createdAt)+1800000;
+ if(Date.now()>=due&&process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_")){
+ try{const r=await fetch("https://api.stripe.com/v1/checkout/sessions/"+encodeURIComponent(o.stripeSessionId),{headers:{Authorization:"Bearer "+process.env.STRIPE_SECRET_KEY},signal:AbortSignal.timeout(3000)});if(r.ok){const s=await r.json();if(s.id===o.stripeSessionId&&s.metadata?.order_id===o.id&&s.status==="expired"&&s.payment_status==="unpaid")continue;}}catch{}
+ }
+ }
+ times.add(o.pickupTime);}
  return [...times].sort();
 }
 export default async function(request){
