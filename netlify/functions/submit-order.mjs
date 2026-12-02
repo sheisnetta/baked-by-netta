@@ -1,3 +1,4 @@
+import {availabilitySettings,vacationActive,blockedDate,blockedSlots} from "./availability-settings.mjs";
 import {bookedTimes} from "./get-availability.mjs";
 import { getStore } from "@netlify/blobs";
 import { randomUUID } from "node:crypto";
@@ -68,6 +69,8 @@ export default async request => {
   if (pickupDate < addDays(localDateInBoston(), 2)) return reply({ error: "Please choose a preferred date at least 2 days in advance." }, 400);
   if (fulfillment === "delivery" && (!deliveryCity || !deliveryAddress)) return reply({ error: "Please enter your delivery address and city or town." }, 400);
   const store = getStore({name:"baked-by-netta-store",consistency:"strong"});
+  const settings=await availabilitySettings(store);
+  if(vacationActive(settings)||blockedDate(settings,pickupDate)||blockedSlots(settings,pickupDate).includes(pickupTime))return reply({error:vacationActive(settings)?settings.message:"That date or time is unavailable."},409);
   const defaults = await loadInventory(store);
   const saved = defaults;
   if(new Set(items.map(i=>String(i.id))).size!==items.length)return reply({error:"Duplicate cart items."},400);
