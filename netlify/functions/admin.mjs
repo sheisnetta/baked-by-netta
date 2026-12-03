@@ -146,7 +146,26 @@ export default async request => {
    if(!/^[0-9a-f-]{36}$/i.test(id)||typeof data.restoreStock!=="boolean")return reply({error:"Invalid deletion request."},400);
    const key="order-"+id+".json",order=await store.get(key,{type:"json"});
    if(!order)return reply({error:"Order not found. Refresh the dashboard."},404);
-   if(order.stripeSessionId&&order.payment?.status!=="Refunded")return reply({error:"Stripe orders must be reconciled before deletion."},409);
+   if(order.stripeSessionId&&order.payment?.status!=="Refunded"){
+    if(order.payment?.status!=="Unpaid"||Number(order.payment?.amount)!==0)return reply({error:"Stripe orders must be reconciled before deletion."},409);
+    try{
+     const secret=process.env.STRIPE_SECRET_KEY;
+     if(!secret)throw new Error("Stripe unavailable");
+     const url="https://api.stripe.com/v1/checkout/sessions/"+encodeURIComponent(order.stripeSessionId);
+     const headers={Authorization:"Bearer "+secret};
+     const read=async()=>{const r=await fetch(url,{headers,signal:AbortSignal.timeout(8000)});if(!r.ok)throw new Error("Stripe verification failed");return r.json();};
+     let session=await read();
+     if(session.payment_status!=="unpaid")return reply({error:"Stripe reports a payment. Reconcile before deletion."},409);
+     if(session.status==="open"){
+      const r=await fetch(url+"/expire",{method:"POST",headers,signal:AbortSignal.timeout(8000)});
+      if(!r.ok)throw new Error("Could not close checkout");
+      session=await read();
+     }
+     if(session.status!=="expired"||session.payment_status!=="unpaid"||session.payment_intent)return reply({error:"Stripe checkout is not safely closed or has a payment intent. Reconcile before deletion."},409);
+     const latest=await store.get(key,{type:"json"});
+     if(!latest||latest.stripeSessionId!==order.stripeSessionId||latest.payment?.status!=="Unpaid"||Number(latest.payment?.amount)!==0)return reply({error:"Order changed during verification. Refresh and try again."},409);
+    }catch{return reply({error:"Unable to verify or close Stripe checkout. No order was deleted. Try again."},503);}
+   }
    if(data.restoreStock&&order.stockDeducted){
     const current=await store.get("inventory",{type:"json"})||{},needed={};
     for(const item of order.items||[]){const qty=Number(item.quantity);if(!Object.hasOwn(defaults,item.id)||!Number.isInteger(qty)||qty<1)return reply({error:"Invalid order item."},400);needed[item.id]=(needed[item.id]||0)+qty;}
