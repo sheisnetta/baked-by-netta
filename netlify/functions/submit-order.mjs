@@ -89,7 +89,7 @@ export default async request => {
   if (fulfillment === "delivery" && !["methuen", "lawrence"].includes(normalizedCity)) return reply({error:"Delivery is available only in Methuen and Lawrence, Massachusetts. Please choose pickup."},400);
   const deliveryFee = fulfillment === "pickup" ? 0 : 4;
   const total = deliveryFee === null ? null : subtotal + deliveryFee;
-  const paymentMethod=String(data.paymentMethod||"Venmo");if(!["Venmo","PayPal","Stripe"].includes(paymentMethod))return reply({error:"Choose a payment method."},400);
+  const paymentMethod=String(data.paymentMethod||"Stripe");if(paymentMethod!=="Stripe")return reply({error:"Please pay securely through Stripe."},400);
   const order = { paymentPreference:paymentMethod,id:randomUUID(), name, phone, email, notes, pickupDate, pickupTime, requestedDate:pickupDate, requestedTime:pickupTime, fulfillment, deliveryCity:fulfillment === "delivery" ? deliveryCity : "", deliveryAddress:fulfillment === "delivery" ? deliveryAddress : "", items:cleanItems, subtotal, deliveryFee, total, status:"New", createdAt:new Date().toISOString() };
   // Requests remain pending; inventory is not deducted until the owner confirms the order.
   if((await bookedTimes(store,pickupDate)).includes(pickupTime))return reply({error:"That time is already booked. Please choose another time."},409);
