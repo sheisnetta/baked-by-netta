@@ -1,3 +1,4 @@
+import {notifyPaidOwner} from "../paid-owner-email.mjs";
 import { productionDeploy } from "../deploy-mode.mjs";
 import {getStore} from "@netlify/blobs";
 const reply=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store"}});
@@ -17,6 +18,7 @@ export default async request=>{
  if(s.payment_status!=="paid"||s.status!=="complete")return reply({paid:false});
  if(["Refunded","Refund Pending"].includes(order.payment?.status))return reply({paid:false,refunded:true});
  if(order.payment?.status!=="Paid"){order.payment={status:"Paid",method:"Stripe",amount:s.amount_total/100,receivedAt:new Date().toISOString(),updatedAt:new Date().toISOString()};await store.setJSON(key,order);}
+ const ownerNotification=await notifyPaidOwner(store,order,live);
  let receipt="pending";
  try{
  if(await store.get("stripe-receipt-"+id))receipt="sent";
@@ -25,7 +27,7 @@ export default async request=>{
  if(mail.ok){await store.set("stripe-receipt-"+id,"sent");receipt="sent";}else receipt="failed";
  }else receipt="not_configured";
  }catch{receipt="failed";}
- return reply({paid:true,receipt,testMode:!live,confirmationNumber:"BBN-"+id.slice(0,8).toUpperCase()});
+ return reply({paid:true,receipt,ownerNotification,testMode:!live,confirmationNumber:"BBN-"+id.slice(0,8).toUpperCase()});
  }catch{return reply({error:"Payment verification unavailable"},503);}
 };
 
