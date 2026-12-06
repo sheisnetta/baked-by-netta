@@ -65,6 +65,7 @@ export default async request => {
   const deliveryCity = String(data.deliveryCity || "").trim().slice(0,80);
   const deliveryAddress = String(data.deliveryAddress || "").trim().slice(0,180);
   const items = Array.isArray(data.items) ? data.items : [];
+  if(items.some(i=>i?.id==="christmas-box6")&&(pickupDate!=="2026-12-23"||fulfillment!=="pickup"))return reply({error:"Christmas boxes are available for pickup only on December 23, 2026."},400);
   if (!name || !phone || !/^\d{4}-\d{2}-\d{2}$/.test(pickupDate) || !["pickup","delivery"].includes(fulfillment) || !items.length || items.length > 100) {
     return reply({ error: "Please enter your name, phone number, preferred date, fulfillment method, and at least one item." }, 400);
   }
