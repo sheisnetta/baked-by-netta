@@ -65,7 +65,7 @@ export default async request => {
   }
   if(data.action==="catalog"){
    const id=String(data.id||crypto.randomUUID()),productName=String(data.productName||"").trim(),size=String(data.size||"").trim(),group=String(data.group||""),description=String(data.description||"").trim(),price=Number(data.price);
-   if(!/^[a-zA-Z0-9-]{1,80}$/.test(id)||!productName||productName.length>100||!size||size.length>60||!["cookie","roll","cupcake"].includes(group)||description.length>1000||!Number.isFinite(price)||price<=0||price>10000||Math.abs(price*100-Math.round(price*100))>0.00001||typeof data.hidden!=="boolean")return reply({error:"Invalid product details."},400);
+   if(!/^[a-zA-Z0-9-]{1,80}$/.test(id)||!productName||productName.length>100||!size||size.length>60||!["cookie","roll","cupcake","holiday"].includes(group)||description.length>1000||!Number.isFinite(price)||price<=0||price>10000||Math.abs(price*100-Math.round(price*100))>0.00001||typeof data.hidden!=="boolean")return reply({error:"Invalid product details."},400);
    const saved=await store.get("catalog",{type:"json"})||{};
    saved[id]={id,productName,name:productName+" — "+size,size,group,description,price,hidden:data.hidden,stock:defaults[id]?.stock??0};
    await store.setJSON("catalog",saved);return reply({ok:true,id});
