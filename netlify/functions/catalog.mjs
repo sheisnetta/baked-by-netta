@@ -1,4 +1,5 @@
 const seed=[
+ {id:"christmas-box6",name:"A Very Merry Cookie Box",size:"6 cookies",price:25,group:"holiday"},
   {id:"chocchip4",name:"Chocolate Chip Cookie",size:"4 cookies",price:6,group:"cookie"},
   {id:"chocchip6",name:"Chocolate Chip Cookie",size:"6 cookies",price:9,group:"cookie"},
   {id:"chocchip12",name:"Chocolate Chip Cookie",size:"12 cookies",price:16,group:"cookie"},
