@@ -183,9 +183,9 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
 <label for="customer-phone">Phone number</label><input id="customer-phone" name="phone" type="tel" maxlength="30" autocomplete="tel" required>
 <label>How would you like to receive your order?</label><div class="choice-row">
 <label><input type="radio" name="fulfillment" value="pickup" checked> Pickup</label>
-<label><input type="radio" name="fulfillment" value="delivery"> Local delivery</label>
+<label><input type="radio" name="fulfillment" value="delivery"> Local delivery</label><label id="shipping-choice" hidden><input type="radio" name="fulfillment" value="shipping" disabled> Private shipping</label>
 </div>
-<div id="delivery-fields" hidden>
+<details id="shipping-unlock"><summary>Have a private shipping invitation?</summary><label for="shipping-code">Invitation code</label><input id="shipping-code" autocomplete="off" maxlength="32"><button type="button" id="shipping-check">Unlock shipping</button><p id="shipping-message" role="status"></p></details><div id="shipping-fields" hidden><label for="shipping-speed">Shipping speed (after dispatch)</label><select id="shipping-speed"><option value="three">3-day — $15</option><option value="two">2-day — $25</option><option value="overnight">Overnight — $35</option></select><label for="shipping-address">Full US shipping address (street, city, state, ZIP)</label><textarea id="shipping-address" maxlength="250" autocomplete="street-address"></textarea><p class="small">Preferred date/time below is your requested preparation slot, not a guaranteed arrival date.</p></div><div id="delivery-fields" hidden>
 <label for="delivery-address">Delivery address</label><input id="delivery-address" name="deliveryAddress" autocomplete="street-address" maxlength="180">
 <label for="delivery-city">City / town</label><select id="delivery-city" name="deliveryCity" autocomplete="address-level2"><option value="">Choose your city</option><option value="Methuen">Methuen, MA</option><option value="Lawrence">Lawrence, MA</option></select>
 <p class="small">Delivery is $4 and available only in Methuen and Lawrence, Massachusetts. Outside these cities, please choose pickup.</p>
@@ -310,11 +310,16 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
  dateInput.addEventListener("input",enforceDate);dateInput.addEventListener("change",enforceDate);dateInput.addEventListener("focus",()=>{dateInput.min=cart["christmas-box6"]?"2026-12-23":minimumDate();});
  const deliveryFields=document.getElementById("delivery-fields"),deliveryAddress=document.getElementById("delivery-address"),deliveryCity=document.getElementById("delivery-city");
  const timeInput=document.getElementById("pickup-time");let timeRequest=0;async function fillTimes(){const seq=++timeRequest,old=timeInput.value,date=dateInput.value;timeInput.replaceChildren(new Option(date?"Checking availability…":"Choose a date first",""));timeInput.disabled=true;if(!date)return;try{const r=await fetch("/.netlify/functions/get-availability?date="+encodeURIComponent(date),{cache:"no-store"}),data=await r.json();if(seq!==timeRequest)return;if(!r.ok||!Array.isArray(data.booked))throw Error();if(data.closed){timeInput.replaceChildren(new Option(data.message||"This date is unavailable.",""));return;}timeInput.replaceChildren(new Option("Choose a time",""));for(let m=660;m<=1020;m+=30){if(m>=900&&m<1020)continue;const h=Math.floor(m/60),v=String(h).padStart(2,"0")+":"+String(m%60).padStart(2,"0"),taken=data.booked.includes(v),opt=new Option((h%12||12)+":"+v.slice(3)+" "+(h>=12?"PM":"AM")+(taken?" — Booked":""),v);opt.disabled=taken;timeInput.add(opt);}timeInput.value=data.booked.includes(old)?"":old;if(!timeInput.value)timeInput.value="";timeInput.disabled=false;}catch{if(seq===timeRequest)timeInput.replaceChildren(new Option("Unable to check — select date again",""));}}dateInput.addEventListener("change",fillTimes);dateInput.addEventListener("focus",fillTimes);fillTimes();
+ const shipChoice=document.getElementById("shipping-choice"),shipRadio=shipChoice.querySelector("input"),shipFields=document.getElementById("shipping-fields"),shipAddress=document.getElementById("shipping-address"),shipSpeed=document.getElementById("shipping-speed"),shipCode=document.getElementById("shipping-code"),shipMessage=document.getElementById("shipping-message");let shipAllowed=false,shipSeq=0;
+ function syncShipping(){const allowed=shipAllowed&&!cart["christmas-box6"];shipChoice.hidden=!allowed;shipRadio.disabled=!allowed;if(!allowed&&shipRadio.checked){form.querySelector('input[value="pickup"]').checked=true;}const selected=allowed&&shipRadio.checked;shipFields.hidden=!selected;shipAddress.required=selected;}
+ function resetShipping(){shipSeq++;shipAllowed=false;shipMessage.textContent="";syncShipping();renderCart();}
+ for(const id of ["customer-email","customer-phone","shipping-code"])document.getElementById(id).addEventListener("input",resetShipping);
+ document.getElementById("shipping-check").onclick=async()=>{const seq=++shipSeq;shipAllowed=false;syncShipping();renderCart();try{const r=await fetch("/.netlify/functions/shipping-access",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:form.elements.email.value,phone:form.elements.phone.value,shippingCode:shipCode.value})});const d=await r.json();if(seq!==shipSeq)return;shipAllowed=r.ok&&d.allowed===true;shipMessage.textContent=shipAllowed?"Private shipping unlocked.":"Invitation not recognized.";syncShipping();renderCart();}catch{if(seq===shipSeq)shipMessage.textContent="Unable to check invitation. Try again.";}};shipSpeed.addEventListener("change",renderCart);
  form.querySelectorAll('input[name="fulfillment"]').forEach(r=>r.addEventListener("change",()=>{
-  const delivery=form.elements.fulfillment.value==="delivery";deliveryFields.hidden=!delivery;deliveryAddress.required=delivery;deliveryCity.required=delivery;fillTimes();renderCart();
+  const delivery=form.elements.fulfillment.value==="delivery";deliveryFields.hidden=!delivery;deliveryAddress.required=delivery;deliveryCity.required=delivery;syncShipping();fillTimes();renderCart();
  }));
  function cartSubtotal(){return products.reduce((sum,p)=>sum+(cart[p.id]||0)*p.price,0);}
- function feePreview(){if(form.elements.fulfillment.value!=="delivery")return 0;const city=deliveryCity.value.trim().toLowerCase().replace(/,\s*(ma|massachusetts)$/,"").trim();return city==="methuen"||city==="lawrence"?4:null;}
+ function feePreview(){if(form.elements.fulfillment.value==="shipping")return ({three:15,two:25,overnight:35})[shipSpeed.value];if(form.elements.fulfillment.value!=="delivery")return 0;const city=deliveryCity.value.trim().toLowerCase().replace(/,\s*(ma|massachusetts)$/,"").trim();return city==="methuen"||city==="lawrence"?4:null;}
  function renderProducts(){
  const holiday=products.find(p=>p.id==="christmas-box6"),section=document.getElementById("christmas-box"),button=document.getElementById("holiday-order"),stock=Number(inventory["christmas-box6"]?.stock||0);section.hidden=!holiday;button.disabled=!holiday||vacationClosed||minimumDate()>"2026-12-23"||stock<1||(cart["christmas-box6"]||0)>=stock;if(holiday)document.getElementById("holiday-price").textContent=money(holiday.price);document.getElementById("holiday-availability").textContent=vacationClosed?"Ordering temporarily closed":stock<1?"Currently unavailable":(cart["christmas-box6"]||0)>=stock?"Available quantity added to cart":"Available to order";
   const menuLists=document.querySelectorAll("#menu .menu-detail");
@@ -336,7 +341,7 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
    });
   }
  }
- function renderCart(){
+ function renderCart(){syncShipping();
   const holidayOnly=!!cart["christmas-box6"],deliveryRadio=form.querySelector('input[name="fulfillment"][value="delivery"]'),pickupRadio=form.querySelector('input[name="fulfillment"][value="pickup"]');const previousDate=dateInput.value;dateInput.min=holidayOnly?"2026-12-23":minimumDate();if(holidayOnly){dateInput.max="2026-12-23";dateInput.value="2026-12-23";pickupRadio.checked=true;deliveryFields.hidden=true;deliveryAddress.required=false;deliveryCity.required=false;}else{dateInput.removeAttribute("max");}deliveryRadio.disabled=holidayOnly;dateInput.readOnly=holidayOnly;if(previousDate!==dateInput.value)fillTimes();
   cartItems.replaceChildren();let count=0;
   products.forEach(p=>{const qty=cart[p.id]||0;if(!qty)return;count+=qty;
@@ -349,7 +354,7 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
   if(!count)cartItems.textContent="Your cart is empty.";
   totalEl.textContent=money(cartSubtotal());
   const fee=feePreview(),note=document.getElementById("delivery-total-note");document.getElementById("checkout-total").textContent=fee===null?money(cartSubtotal())+" + delivery fee":money(cartSubtotal()+fee);
-  note.textContent=form.elements.fulfillment.value!=="delivery"?"Pickup selected — no delivery fee.":fee===4?"Delivery fee: $4.00":"Select Methuen or Lawrence for delivery. Current subtotal: "+money(cartSubtotal());
+  note.textContent=form.elements.fulfillment.value==="shipping"?"Shipping fee: "+money(fee):form.elements.fulfillment.value!=="delivery"?"Pickup selected — no delivery fee.":fee===4?"Delivery fee: $4.00":"Select Methuen or Lawrence for delivery. Current subtotal: "+money(cartSubtotal());
   renderProducts();
  }
  deliveryCity.addEventListener("input",renderCart);
@@ -366,11 +371,11 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
   if(fulfillment==="delivery"&&(!city||!address)){status.textContent="Please enter your delivery address and city or town.";return;}
   submit.disabled=true;submit.textContent="Sending preorder…";
   try{
-   const payload={name:form.elements.namedItem("name").value,phone:form.elements.namedItem("phone").value,email:form.elements.namedItem("email").value,notes:form.elements.namedItem("notes").value,pickupDate,pickupTime:timeInput.value,fulfillment,deliveryCity:city,deliveryAddress:address,items,paymentMethod:form.elements.paymentMethod.value};
+   const payload={name:form.elements.namedItem("name").value,phone:form.elements.namedItem("phone").value,email:form.elements.namedItem("email").value,notes:form.elements.namedItem("notes").value,pickupDate,pickupTime:timeInput.value,fulfillment,deliveryCity:city,deliveryAddress:address,shippingCode:shipCode.value,shippingSpeed:shipSpeed.value,shippingAddress:shipAddress.value,items,paymentMethod:form.elements.paymentMethod.value};
    const r=await fetch("/.netlify/functions/submit-order",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
    const data=await r.json();if(!r.ok)throw new Error(data.error||"Your preorder could not be submitted.");
    if(data.checkoutUrl){window.location.assign(data.checkoutUrl);return;}
-   form.reset();fillTimes();Object.keys(cart).forEach(k=>delete cart[k]);dateInput.min=minimumDate();deliveryFields.hidden=true;deliveryAddress.required=false;deliveryCity.required=false;
+   form.reset();resetShipping();fillTimes();Object.keys(cart).forEach(k=>delete cart[k]);dateInput.min=minimumDate();deliveryFields.hidden=true;deliveryAddress.required=false;deliveryCity.required=false;
    status.textContent=data.message+" Request number: "+("BBN-"+data.orderId.slice(0,8).toUpperCase())+".";renderCart();
   }catch(err){status.textContent=err.message||"Something went wrong. Please try again.";}
   finally{submit.disabled=false;submit.textContent="♡ Submit Preorder ♡";}
