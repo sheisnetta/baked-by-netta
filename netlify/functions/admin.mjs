@@ -1,3 +1,4 @@
+import {normalizeEmail,normalizePhone,newCode} from "./shipping-access-lib.mjs";
 import { productionDeploy } from "../deploy-mode.mjs";
 import {availabilitySettings,vacationActive,blockedDate,blockedSlots} from "./availability-settings.mjs";
 import {bookedTimes} from "./get-availability.mjs";
@@ -19,7 +20,7 @@ async function sendOrderEmail(order,status){
  const [subject,message]=templates[status],first=String(order.name||"").trim().split(/\s+/)[0]||"there";
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const money=v=>"$"+Number(v).toFixed(2);
- const details=["Order number: BBN-"+order.id.slice(0,8).toUpperCase(),(order.status==="New"?"Preferred schedule: ":"Scheduled date/time: ")+order.pickupDate+" at "+displayTime(order.pickupTime),"Method: "+(order.fulfillment==="delivery"?"Local delivery":"Pickup"),...(order.items||[]).map(i=>i.name+" × "+i.quantity),order.total==null?"Subtotal: "+money(order.subtotal)+" (delivery fee to be confirmed)":"Total: "+money(order.total)];
+ const details=["Order number: BBN-"+order.id.slice(0,8).toUpperCase(),(order.status==="New"?"Preferred schedule: ":"Scheduled date/time: ")+order.pickupDate+" at "+displayTime(order.pickupTime),"Method: "+(order.fulfillment==="shipping"?"Shipping — "+order.shippingSpeed:order.fulfillment==="delivery"?"Local delivery":"Pickup"),...(order.items||[]).map(i=>i.name+" × "+i.quantity),order.total==null?"Subtotal: "+money(order.subtotal)+" (delivery fee to be confirmed)":"Total: "+money(order.total)];
  const paymentMessage="Please contact bakedbynettaa@gmail.com for assistance with payment on your existing order.";
  const paymentHtml=status==="Confirmed"&&!order.stripeSessionId&&order.payment?.status!=="Paid"?"<p><strong>"+esc(paymentMessage)+"</strong></p>":"";
  const paymentText=status==="Confirmed"&&!order.stripeSessionId&&order.payment?.status!=="Paid"?"\n\n"+paymentMessage:"";
@@ -39,10 +40,16 @@ export default async request => {
   for(const blob of blobs){const item=await store.get(blob.key,{type:"json"});if(item)orders.push(item);}
   orders.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
   const inventory=await loadInventory(store);
-  return reply({orders,inventory,availability:await availabilitySettings(store),recipes:await store.get("recipes",{type:"json"})||{}});
+  return reply({orders,inventory,shippingAccess:await store.get("shipping-access",{type:"json"})||[],availability:await availabilitySettings(store),recipes:await store.get("recipes",{type:"json"})||{}});
  }
  if(request.method==="POST"){
   let data;try{data=await request.json();}catch{return reply({error:"Invalid request."},400);}
+  if(data.action==="shipping-access"){
+   const entries=await store.get("shipping-access",{type:"json"})||[];
+   if(data.id){const entry=entries.find(e=>e.id===data.id);if(!entry)return reply({error:"Invitation not found."},404);entry.enabled=data.enabled===true;}
+   else{const email=normalizeEmail(data.email),phone=normalizePhone(data.phone);if((!email&&!phone)||(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))||(phone&&!/^\d{10}$/.test(phone)))return reply({error:"Enter a valid email or US phone."},400);entries.push({id:crypto.randomUUID(),email,phone,code:newCode(),enabled:true});}
+   await store.setJSON("shipping-access",entries);return reply({ok:true});
+  }
   if(data.action==="test-email"){
    const email=String(data.email||"").trim(),status=String(data.status||"");
    if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!["New","Confirmed","Completed","Cancelled"].includes(status))return reply({error:"Invalid test email or status."},400);

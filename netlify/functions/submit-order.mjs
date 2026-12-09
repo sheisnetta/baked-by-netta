@@ -1,3 +1,4 @@
+import {shippingAllowed,shippingRates} from "./shipping-access-lib.mjs";
 import { productionDeploy } from "../deploy-mode.mjs";
 import {stripeCheckout} from "./stripe-checkout.mjs";
 import {availabilitySettings,vacationActive,blockedDate,blockedSlots} from "./availability-settings.mjs";
@@ -25,7 +26,7 @@ async function sendOrderEmail(order,status){
  const [subject,message]=templates[status],first=String(order.name||"").trim().split(/\s+/)[0]||"there";
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const money=v=>"$"+Number(v).toFixed(2);
- const details=["Order number: BBN-"+order.id.slice(0,8).toUpperCase(),(order.status==="New"?"Preferred schedule: ":"Scheduled date/time: ")+order.pickupDate+" at "+displayTime(order.pickupTime),"Method: "+(order.fulfillment==="delivery"?"Local delivery":"Pickup"),...(order.items||[]).map(i=>i.name+" × "+i.quantity),order.total==null?"Subtotal: "+money(order.subtotal)+" (delivery fee to be confirmed)":"Total: "+money(order.total)];
+ const details=["Order number: BBN-"+order.id.slice(0,8).toUpperCase(),(order.status==="New"?"Preferred schedule: ":"Scheduled date/time: ")+order.pickupDate+" at "+displayTime(order.pickupTime),"Method: "+(order.fulfillment==="shipping"?"Shipping — "+order.shippingSpeed:order.fulfillment==="delivery"?"Local delivery":"Pickup"),...(order.items||[]).map(i=>i.name+" × "+i.quantity),order.total==null?"Subtotal: "+money(order.subtotal)+" (delivery fee to be confirmed)":"Total: "+money(order.total)];
  const html='<div style="font-family:Arial,sans-serif;background:#fff7fa;padding:20px;color:#49343d"><div style="max-width:560px;margin:auto;background:white;border:1px solid #d8c3a0;border-radius:12px;padding:24px"><h1 style="color:#a66b82;text-align:center;font-family:Georgia,serif">Baked By Netta ♡</h1><p>Hi '+esc(first)+',</p><p>'+esc(message)+'</p><div style="background:#faedf2;padding:12px;border-radius:8px">'+details.map(d=>'<p>'+esc(d)+'</p>').join("")+'</div><p><a href="https://bakedbynetta.co" style="color:#865265">'+(status==="Completed"?"Leave a review":"Visit my website")+'</a></p><p>With love,<br>Baked By Netta ♡</p></div></div>';
  if(!process.env.RESEND_API_KEY)return "failed";
  const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"order-"+order.id+"-"+status},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[order.email],subject,html,text:"Hi "+first+",\n\n"+message+"\n\n"+details.join("\n")+"\n\nhttps://bakedbynetta.co\n\nWith love,\nBaked By Netta ♡"}),signal:AbortSignal.timeout(5000)});
@@ -40,7 +41,7 @@ async function notifyOwner(order){
  if(!to||!process.env.RESEND_API_KEY){console.warn("Owner notification configuration missing");return "failed";}
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const money=v=>"$"+Number(v).toFixed(2);
- const details=["Order number: BBN-"+order.id.slice(0,8).toUpperCase(),"Customer: "+order.name,"Phone: "+order.phone,"Email: "+order.email,(order.status==="New"?"Preferred schedule: ":"Scheduled date/time: ")+order.pickupDate+" at "+displayTime(order.pickupTime),"Method: "+(order.fulfillment==="delivery"?"Local delivery":"Pickup"),...(order.fulfillment==="delivery"?["Delivery: "+order.deliveryAddress+", "+order.deliveryCity]:[]),...order.items.map(i=>i.name+" × "+i.quantity),order.total==null?"Subtotal: "+money(order.subtotal)+" (delivery fee to be confirmed)":"Total: "+money(order.total),"Status: New — Pending confirmation",...(order.notes?["Notes: "+order.notes]:[])];
+ const details=["Order number: BBN-"+order.id.slice(0,8).toUpperCase(),"Customer: "+order.name,"Phone: "+order.phone,"Email: "+order.email,(order.status==="New"?"Preferred schedule: ":"Scheduled date/time: ")+order.pickupDate+" at "+displayTime(order.pickupTime),"Method: "+(order.fulfillment==="shipping"?"Shipping — "+order.shippingSpeed:order.fulfillment==="delivery"?"Local delivery":"Pickup"),...(order.fulfillment==="delivery"?["Delivery: "+order.deliveryAddress+", "+order.deliveryCity]:[]),...order.items.map(i=>i.name+" × "+i.quantity),order.total==null?"Subtotal: "+money(order.subtotal)+" (delivery fee to be confirmed)":"Total: "+money(order.total),"Status: New — Pending confirmation",...(order.notes?["Notes: "+order.notes]:[])];
  const html='<div style="font-family:Arial,sans-serif;background:#fff7fa;padding:20px;color:#49343d"><div style="max-width:560px;margin:auto;background:white;border:1px solid #d8c3a0;border-radius:12px;padding:24px"><h1 style="color:#a66b82;text-align:center">Baked By Netta ♡</h1><h2>New preorder!</h2><p>A customer has just placed an order on your website.</p>'+details.map(d=>'<p>'+esc(d)+'</p>').join("")+'<p><a href="https://bakedbynetta.co/owner.html" style="color:#865265">View order dashboard</a></p></div></div>';
  const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"owner-new-"+order.id},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[to],subject:"You've received a new preorder! 🩷",html,text:details.join("\n")+"\n\nhttps://bakedbynetta.co/owner.html"}),signal:AbortSignal.timeout(5000)});
  if(!response.ok)console.warn("Owner notification rejected",response.status);
@@ -66,12 +67,14 @@ export default async request => {
   const deliveryAddress = String(data.deliveryAddress || "").trim().slice(0,180);
   const items = Array.isArray(data.items) ? data.items : [];
   if(items.some(i=>i?.id==="christmas-box6")&&(pickupDate!=="2026-12-23"||fulfillment!=="pickup"))return reply({error:"Christmas boxes are available for pickup only on December 23, 2026."},400);
-  if (!name || !phone || !/^\d{4}-\d{2}-\d{2}$/.test(pickupDate) || !["pickup","delivery"].includes(fulfillment) || !items.length || items.length > 100) {
+  if (!name || !phone || !/^\d{4}-\d{2}-\d{2}$/.test(pickupDate) || !["pickup","delivery","shipping"].includes(fulfillment) || !items.length || items.length > 100) {
     return reply({ error: "Please enter your name, phone number, preferred date, fulfillment method, and at least one item." }, 400);
   }
   if (pickupDate < addDays(localDateInBoston(), 2)) return reply({ error: "Please choose a preferred date at least 2 days in advance." }, 400);
   if (fulfillment === "delivery" && (!deliveryCity || !deliveryAddress)) return reply({ error: "Please enter your delivery address and city or town." }, 400);
   const store = getStore({name:productionDeploy?"baked-by-netta-store":"baked-by-netta-test-store",consistency:"strong"});
+  const shipping=fulfillment==="shipping",shippingSpeed=String(data.shippingSpeed||""),shippingAddress=String(data.shippingAddress||"").trim().slice(0,250);
+  if(shipping&&(!Object.hasOwn(shippingRates,shippingSpeed)||!shippingAddress||!await shippingAllowed(store,{email,phone,shippingCode:data.shippingCode})))return reply({error:"Valid private shipping invitation, speed and address required."},403);
   const settings=await availabilitySettings(store);
   if(vacationActive(settings)||blockedDate(settings,pickupDate)||blockedSlots(settings,pickupDate).includes(pickupTime))return reply({error:vacationActive(settings)?settings.message:"That date or time is unavailable."},409);
   const defaults = await loadInventory(store);
@@ -88,10 +91,10 @@ export default async request => {
   }
   const normalizedCity = deliveryCity.toLowerCase().replace(/\s+/g, " ").replace(/,\s*(ma|massachusetts)$/, "").trim();
   if (fulfillment === "delivery" && !["methuen", "lawrence"].includes(normalizedCity)) return reply({error:"Delivery is available only in Methuen and Lawrence, Massachusetts. Please choose pickup."},400);
-  const deliveryFee = fulfillment === "pickup" ? 0 : 4;
-  const total = deliveryFee === null ? null : subtotal + deliveryFee;
+  const deliveryFee = fulfillment === "delivery" ? 4 : 0;const shippingFee=shipping?shippingRates[shippingSpeed]:0;
+  const total = deliveryFee === null ? null : subtotal + deliveryFee + shippingFee;
   const paymentMethod=String(data.paymentMethod||"Stripe");if(paymentMethod!=="Stripe")return reply({error:"Please pay securely through Stripe."},400);
-  const order = { paymentPreference:paymentMethod,id:randomUUID(), name, phone, email, notes, pickupDate, pickupTime, requestedDate:pickupDate, requestedTime:pickupTime, fulfillment, deliveryCity:fulfillment === "delivery" ? deliveryCity : "", deliveryAddress:fulfillment === "delivery" ? deliveryAddress : "", items:cleanItems, subtotal, deliveryFee, total, status:"New", createdAt:new Date().toISOString() };
+  const order = { paymentPreference:paymentMethod,id:randomUUID(), name, phone, email, notes, pickupDate, pickupTime, requestedDate:pickupDate, requestedTime:pickupTime, fulfillment, deliveryCity:fulfillment === "delivery" ? deliveryCity : "", deliveryAddress:fulfillment === "delivery" ? deliveryAddress : "", items:cleanItems, subtotal, deliveryFee, shippingFee, shippingSpeed:shipping?shippingSpeed:"",shippingAddress:shipping?shippingAddress:"", total, status:"New", createdAt:new Date().toISOString() };
   // Requests remain pending; inventory is not deducted until the owner confirms the order.
   if((await bookedTimes(store,pickupDate)).includes(pickupTime))return reply({error:"That time is already booked. Please choose another time."},409);
   if(paymentMethod==="Stripe"){
