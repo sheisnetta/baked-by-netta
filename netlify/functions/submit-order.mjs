@@ -65,11 +65,12 @@ export default async request => {
   const deliveryCity = String(data.deliveryCity || "").trim().slice(0,80);
   const deliveryAddress = String(data.deliveryAddress || "").trim().slice(0,180);
   const items = Array.isArray(data.items) ? data.items : [];
-  if(items.some(i=>i?.id==="christmas-box6")&&(pickupDate!=="2026-12-23"||fulfillment!=="pickup"))return reply({error:"Christmas boxes are available for pickup only on December 23, 2026."},400);
+  const hasCookieBox=items.some(i=>i?.id==="christmas-box6");
+  if(hasCookieBox&&fulfillment!=="pickup")return reply({error:"Christmas boxes are available for pickup only."},400);
   if (!name || !phone || !/^\d{4}-\d{2}-\d{2}$/.test(pickupDate) || !["pickup","delivery"].includes(fulfillment) || !items.length || items.length > 100) {
     return reply({ error: "Please enter your name, phone number, preferred date, fulfillment method, and at least one item." }, 400);
   }
-  if (pickupDate < addDays(localDateInBoston(), 2)) return reply({ error: "Please choose a preferred date at least 2 days in advance." }, 400);
+  if (pickupDate < addDays(localDateInBoston(), hasCookieBox ? 3 : 2)) return reply({ error: hasCookieBox ? "Please choose an available date." : "Please choose a preferred date at least 2 days in advance." }, 400);
   if (fulfillment === "delivery" && (!deliveryCity || !deliveryAddress)) return reply({ error: "Please enter your delivery address and city or town." }, 400);
   const store = getStore({name:productionDeploy?"baked-by-netta-store":"baked-by-netta-test-store",consistency:"strong"});
   const settings=await availabilitySettings(store);
