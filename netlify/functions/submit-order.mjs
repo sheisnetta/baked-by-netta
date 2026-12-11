@@ -1,4 +1,5 @@
 import { productionDeploy } from "../deploy-mode.mjs";
+import {shippingAllowed,shippingSettings,shippingRates,validShippingAddress} from "../family-shipping.mjs";
 import {stripeCheckout} from "./stripe-checkout.mjs";
 import {availabilitySettings,vacationActive,blockedDate,blockedSlots} from "./availability-settings.mjs";
 import {bookedTimes} from "./get-availability.mjs";
@@ -67,12 +68,15 @@ export default async request => {
   const items = Array.isArray(data.items) ? data.items : [];
   const hasCookieBox=items.some(i=>i?.id==="christmas-box6");
   if(hasCookieBox&&fulfillment!=="pickup")return reply({error:"Christmas boxes are available for pickup only."},400);
-  if (!name || !phone || !/^\d{4}-\d{2}-\d{2}$/.test(pickupDate) || !["pickup","delivery"].includes(fulfillment) || !items.length || items.length > 100) {
+  if (!name || !phone || !/^\d{4}-\d{2}-\d{2}$/.test(pickupDate) || !["pickup","delivery","shipping"].includes(fulfillment) || !items.length || items.length > 100) {
     return reply({ error: "Please enter your name, phone number, preferred date, fulfillment method, and at least one item." }, 400);
   }
   if (pickupDate < addDays(localDateInBoston(), hasCookieBox ? 3 : 2)) return reply({ error: hasCookieBox ? "Please choose an available date." : "Please choose a preferred date at least 2 days in advance." }, 400);
   if (fulfillment === "delivery" && (!deliveryCity || !deliveryAddress)) return reply({ error: "Please enter your delivery address and city or town." }, 400);
   const store = getStore({name:productionDeploy?"baked-by-netta-store":"baked-by-netta-test-store",consistency:"strong"});
+  const shipping=fulfillment==="shipping",shippingSpeed=String(data.shippingSpeed||"");
+  const shipSettings=shipping?await shippingSettings(store):null,shippingAddress=shipping?validShippingAddress(data,shipSettings):null;
+  if(shipping&&(!await shippingAllowed(store,data.shippingCode)||!Object.hasOwn(shippingRates,shippingSpeed)||!shippingAddress))return reply({error:"Valid promo code, shipping speed and eligible shipping address required."},400);
   const settings=await availabilitySettings(store);
   if(vacationActive(settings)||blockedDate(settings,pickupDate)||blockedSlots(settings,pickupDate).includes(pickupTime))return reply({error:vacationActive(settings)?settings.message:"That date or time is unavailable."},409);
   const defaults = await loadInventory(store);
@@ -83,16 +87,18 @@ export default async request => {
     const key = String(requested.id || ""), qty = Number(requested.quantity), product = defaults[key];
     const stock = Number(saved?.[key]?.stock ?? product?.stock ?? 0);
     if (!product || product.hidden || !Number.isInteger(qty) || qty < 1 || qty > 20) return reply({ error: "One of the selected items is invalid." }, 400);
+    if(shipping&&product.group!=="cookie")return reply({error:"Only eligible cookies can be shipped. Please update your cart."},400);
     if (stock < qty) return reply({ error: product.name + " does not have enough availability. Please update your cart." }, 409);
     cleanItems.push({ id:key, name:product.name, quantity:qty, unitPrice:product.price, lineTotal:product.price*qty });
     subtotal += product.price*qty;
   }
   const normalizedCity = deliveryCity.toLowerCase().replace(/\s+/g, " ").replace(/,\s*(ma|massachusetts)$/, "").trim();
   if (fulfillment === "delivery" && !["methuen", "lawrence"].includes(normalizedCity)) return reply({error:"Delivery is available only in Methuen and Lawrence, Massachusetts. Please choose pickup."},400);
-  const deliveryFee = fulfillment === "pickup" ? 0 : 4;
-  const total = deliveryFee === null ? null : subtotal + deliveryFee;
+  const deliveryFee = fulfillment === "delivery" ? 4 : 0;
+  const shippingFee=shipping?shippingRates[shippingSpeed]:0;
+  const total = deliveryFee === null ? null : subtotal + deliveryFee + shippingFee;
   const paymentMethod=String(data.paymentMethod||"Stripe");if(paymentMethod!=="Stripe")return reply({error:"Please pay securely through Stripe."},400);
-  const order = { paymentPreference:paymentMethod,id:randomUUID(), name, phone, email, notes, pickupDate, pickupTime, requestedDate:pickupDate, requestedTime:pickupTime, fulfillment, deliveryCity:fulfillment === "delivery" ? deliveryCity : "", deliveryAddress:fulfillment === "delivery" ? deliveryAddress : "", items:cleanItems, subtotal, deliveryFee, total, status:"New", createdAt:new Date().toISOString() };
+  const order = { paymentPreference:paymentMethod,id:randomUUID(), name, phone, email, notes, pickupDate, pickupTime, requestedDate:pickupDate, requestedTime:pickupTime, fulfillment, deliveryCity:fulfillment === "delivery" ? deliveryCity : "", deliveryAddress:fulfillment === "delivery" ? deliveryAddress : "", items:cleanItems, subtotal, deliveryFee, shippingFee, shippingSpeed:shipping?shippingSpeed:"", shippingAddress:shipping?shippingAddress:"", total, status:"New", createdAt:new Date().toISOString() };
   // Requests remain pending; inventory is not deducted until the owner confirms the order.
   if((await bookedTimes(store,pickupDate)).includes(pickupTime))return reply({error:"That time is already booked. Please choose another time."},409);
   if(paymentMethod==="Stripe"){
