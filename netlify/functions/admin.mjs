@@ -1,3 +1,4 @@
+import {shippingSettings,digest} from "../family-shipping.mjs";
 import { productionDeploy } from "../deploy-mode.mjs";
 import {availabilitySettings,vacationActive,blockedDate,blockedSlots} from "./availability-settings.mjs";
 import {bookedTimes} from "./get-availability.mjs";
@@ -19,7 +20,7 @@ async function sendOrderEmail(order,status){
  const [subject,message]=templates[status],first=String(order.name||"").trim().split(/\s+/)[0]||"there";
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const money=v=>"$"+Number(v).toFixed(2);
- const details=["Order number: BBN-"+order.id.slice(0,8).toUpperCase(),(order.status==="New"?"Preferred schedule: ":"Scheduled date/time: ")+order.pickupDate+" at "+displayTime(order.pickupTime),"Method: "+(order.fulfillment==="delivery"?"Local delivery":"Pickup"),...(order.items||[]).map(i=>i.name+" × "+i.quantity),order.total==null?"Subtotal: "+money(order.subtotal)+" (delivery fee to be confirmed)":"Total: "+money(order.total)];
+ const details=["Order number: BBN-"+order.id.slice(0,8).toUpperCase(),(order.status==="New"?"Preferred schedule: ":"Scheduled date/time: ")+order.pickupDate+" at "+displayTime(order.pickupTime),"Method: "+(order.fulfillment==="shipping"?"Shipping — "+order.shippingSpeed:order.fulfillment==="delivery"?"Local delivery":"Pickup"),...(order.items||[]).map(i=>i.name+" × "+i.quantity),order.total==null?"Subtotal: "+money(order.subtotal)+" (delivery fee to be confirmed)":"Total: "+money(order.total)];
  const paymentMessage="Please contact bakedbynettaa@gmail.com for assistance with payment on your existing order.";
  const paymentHtml=status==="Confirmed"&&!order.stripeSessionId&&order.payment?.status!=="Paid"?"<p><strong>"+esc(paymentMessage)+"</strong></p>":"";
  const paymentText=status==="Confirmed"&&!order.stripeSessionId&&order.payment?.status!=="Paid"?"\n\n"+paymentMessage:"";
@@ -39,10 +40,12 @@ export default async request => {
   for(const blob of blobs){const item=await store.get(blob.key,{type:"json"});if(item)orders.push(item);}
   orders.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
   const inventory=await loadInventory(store);
-  return reply({orders,inventory,availability:await availabilitySettings(store),recipes:await store.get("recipes",{type:"json"})||{}});
+  const shipping=await shippingSettings(store);
+  return reply({orders,inventory,shipping:{enabled:shipping.enabled,configured:!!shipping.hash,interstate:shipping.interstate},availability:await availabilitySettings(store),recipes:await store.get("recipes",{type:"json"})||{}});
  }
  if(request.method==="POST"){
   let data;try{data=await request.json();}catch{return reply({error:"Invalid request."},400);}
+  if(data.action==="family-shipping"){const old=await shippingSettings(store),code=String(data.code||"").trim();if(typeof data.enabled!=="boolean"||typeof data.interstate!=="boolean"||(code&&!/^[A-Za-z0-9_-]{8,64}$/.test(code))||(data.enabled&&!code&&!old.hash))return reply({error:"Enter a valid code of 8–64 characters."},400);await store.setJSON("family-shipping-settings",{enabled:data.enabled,interstate:data.interstate,hash:code?digest(code):old.hash});return reply({ok:true});}
   if(data.action==="test-email"){
    const email=String(data.email||"").trim(),status=String(data.status||"");
    if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!["New","Confirmed","Completed","Cancelled"].includes(status))return reply({error:"Invalid test email or status."},400);
@@ -83,7 +86,7 @@ export default async request => {
    if(!/^(11|12|13|14|15|16|17):(00|30)$/.test(time)||time>"17:00")return reply({error:"Choose a time between 11 AM and 5 PM in 30-minute intervals."},400);
    if(order.status!=="Cancelled"&&(await bookedTimes(store,date,id)).includes(time))return reply({error:"That time is already booked."},409);
    const old=order.pickupDate+" at "+displayTime(order.pickupTime);order.requestedDate??=order.pickupDate;order.requestedTime??=order.pickupTime||null;order.pickupDate=date;order.pickupTime=time;await store.setJSON(key,order);
-   let emailStatus="skipped";if(order.email){try{const method=order.fulfillment==="delivery"?"delivery":"pickup";const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"schedule-"+id+"-"+crypto.randomUUID()},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[order.email],subject:"Your "+method+" schedule has been updated ♡",text:"Hi "+order.name.split(" ")[0]+",\n\nYour "+method+" schedule has been updated.\nPrevious: "+old+"\nUpdated: "+date+" at "+displayTime(time)+" (Eastern time)\nOrder number: BBN-"+id.slice(0,8).toUpperCase()+"\n\nIf this time does not work for you, please let me know. Thank you for supporting Baked By Netta! ♡"}),signal:AbortSignal.timeout(5000)});emailStatus=response.ok?"sent":"failed";}catch{emailStatus="failed";}}
+   let emailStatus="skipped";if(order.email){try{const method=order.fulfillment==="shipping"?"shipping preparation":order.fulfillment==="delivery"?"delivery":"pickup";const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"schedule-"+id+"-"+crypto.randomUUID()},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[order.email],subject:"Your "+method+" schedule has been updated ♡",text:"Hi "+order.name.split(" ")[0]+",\n\nYour "+method+" schedule has been updated.\nPrevious: "+old+"\nUpdated: "+date+" at "+displayTime(time)+" (Eastern time)\nOrder number: BBN-"+id.slice(0,8).toUpperCase()+"\n\nIf this time does not work for you, please let me know. Thank you for supporting Baked By Netta! ♡"}),signal:AbortSignal.timeout(5000)});emailStatus=response.ok?"sent":"failed";}catch{emailStatus="failed";}}
    return reply({ok:true,emailStatus});
   }
   if(data.action==="stripe-refund"){
