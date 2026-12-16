@@ -188,6 +188,9 @@ footer{background:linear-gradient(110deg,#f8dce5,#faedf0 58%,#f4e2c9);border-top
 .checkout-note h4{margin:0 0 9px;text-align:center;color:#8e596d;font-size:1.05rem}
 .checkout-note p{margin:0 0 8px;font-size:.85rem;line-height:1.55}
 .checkout-note p:last-child{margin:0}
+.checkout-note .accepted-cards{font-size:.72rem;line-height:1.45;color:#80596a;border-top:1px solid #e3cfac;padding-top:8px}
+.review-grid:empty{display:none}
+.review-status:empty{display:none}
 .checkout-policies{font-size:.78rem;line-height:1.5;text-align:center;margin:12px 0}
 .checkout-policies a,.checkout-support a{color:#87546b;text-decoration:underline;text-decoration-color:#c9a86a;text-underline-offset:2px}
 #place-order{display:block;width:100%;min-height:44px;margin:8px 0 0;padding:12px 18px;font-size:.92rem}
@@ -206,7 +209,6 @@ nav{background:#fff5f8;border-bottom:2px solid var(--champagne-edge)}
 section{border-bottom-color:var(--champagne-edge)}
 .menu,.reviews{background:#fff8fa}
 .preorder,.tiktok{background:#fff1f5}
-#payment{background:#fff8fa}
 .menu-accordions details,.product-category{background:var(--champagne-soft);border-color:var(--champagne-edge)}
 .menu-accordions summary,.product-category summary{background:var(--champagne-panel);color:#805566}
 .product-option{background:#fff9fb;border-color:var(--champagne-edge)}
@@ -220,7 +222,7 @@ footer{background:#f8dce5;border-top:2px solid var(--champagne-edge)}
 </head><body><div class="wrap">
 <div class="topline"><span class="champagne-sparkle" aria-hidden="true">✧</span> FRESHLY BAKED. MADE WITH LOVE. <span class="champagne-sparkle" aria-hidden="true">✧</span></div>
 <header><div class="kicker">Handcrafted Confections</div><h1>Baked By Netta</h1><p class="tag">Indulgence in every bite</p></header>
-<nav><a href="#home">Home</a><a href="#preorder">Order / Cart</a><a href="#payment">Payments</a><a href="#reviews">Reviews</a></nav><section id="card-payment-result" hidden tabindex="-1" aria-live="polite" style="margin:18px auto;padding:24px 16px;border:1px solid #d8c3a0;border-radius:14px;background:#fff5f8;color:#49343d;text-align:center;max-width:680px"><h2 id="card-payment-title" style="margin:0 0 12px;color:#865265">Verifying your payment…</h2><p id="card-payment-detail"></p><button id="card-payment-dismiss" type="button" style="padding:12px 20px;border:1px solid #d8c3a0;border-radius:8px;background:white;color:#49343d">Continue browsing</button></section><aside id="vacation-banner" hidden role="status" style="background:#f5dce5;color:#63394b;text-align:center;padding:24px 16px;border-bottom:2px solid #c49c66"><strong style="font-size:1.35rem">Taking a little baking break</strong><p id="vacation-message" style="margin:10px auto;max-width:650px"></p><p id="vacation-until"></p><strong>Preorders are temporarily closed. Feel free to browse our menu!</strong></aside>
+<nav><a href="#home">Home</a><a href="#preorder">Order / Cart</a><a href="#reviews">Reviews</a></nav><section id="card-payment-result" hidden tabindex="-1" aria-live="polite" style="margin:18px auto;padding:24px 16px;border:1px solid #d8c3a0;border-radius:14px;background:#fff5f8;color:#49343d;text-align:center;max-width:680px"><h2 id="card-payment-title" style="margin:0 0 12px;color:#865265">Verifying your payment…</h2><p id="card-payment-detail"></p><button id="card-payment-dismiss" type="button" style="padding:12px 20px;border:1px solid #d8c3a0;border-radius:8px;background:white;color:#49343d">Continue browsing</button></section><aside id="vacation-banner" hidden role="status" style="background:#f5dce5;color:#63394b;text-align:center;padding:24px 16px;border-bottom:2px solid #c49c66"><strong style="font-size:1.35rem">Taking a little baking break</strong><p id="vacation-message" style="margin:10px auto;max-width:650px"></p><p id="vacation-until"></p><strong>Preorders are temporarily closed. Feel free to browse our menu!</strong></aside>
 <section class="intro" id="home"><div class="hero-art cookie-photo"><img src="./images/coffee-cake-cookie.jpeg" alt="Baked By Netta Coffee Cake Cookie"></div><div class="hero-copy"><h2>Made to Crave</h2><p>Homemade favorites crafted to satisfy every craving.</p><a class="btn primary" href="#preorder">Shop the Menu</a></div></section>
 <section id="christmas-box" hidden style="text-align:center;background:linear-gradient(135deg,#fff5f8,#f8e5eb);border:1px solid #c9a86a;padding:30px 16px"><p class="kicker">Limited-edition holiday collection</p><h2 class="section-title">A Very Merry Cookie Box</h2><p>Six festive flavors. One magical box.</p><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;max-width:620px;margin:20px auto"><div style="padding:12px;border:1px solid #e1c8a4;border-radius:10px;background:#fff9fb"><strong>The Mean One</strong><br><small>Grinch Cookie</small></div><div style="padding:12px;border:1px solid #e1c8a4;border-radius:10px;background:#fff9fb"><strong>Cozy Cocoa</strong><br><small>Hot Chocolate Cookie</small></div><div style="padding:12px;border:1px solid #e1c8a4;border-radius:10px;background:#fff9fb"><strong>Santa Baby</strong><br><small>Red Velvet Cookie</small></div><div style="padding:12px;border:1px solid #e1c8a4;border-radius:10px;background:#fff9fb"><strong>Reindeer Crunch</strong><br><small>Salted Caramel Pretzel Cookie</small></div><div style="padding:12px;border:1px solid #e1c8a4;border-radius:10px;background:#fff9fb"><strong>Santa’s Favorite</strong><br><small>Brown Butter Chocolate Chip Cookie</small></div><div style="padding:12px;border:1px solid #e1c8a4;border-radius:10px;background:#fff9fb"><strong>Elf Magic</strong><br><small>Christmas Sprinkle Sugar Cookie</small></div></div><p><strong id="holiday-price">$25.00</strong> · Six cookies, one of each flavor.</p><p id="holiday-availability" aria-live="polite"></p><button type="button" class="cart-button" id="holiday-order" disabled>Order Your Christmas Box</button><p class="small">Baked with love this holiday season.</p></section><section class="preorder" id="preorder"><span id="menu" aria-hidden="true"></span><h2 class="section-title">Order Your Treats <span class="champagne-sparkle" aria-hidden="true">✧</span></h2>
 <p class="preorder-intro" id="order-intro">Choose your favorites, select a package size, and place your order.</p>
@@ -245,14 +247,13 @@ footer{background:#f8dce5;border-top:2px solid var(--champagne-edge)}
 </div>
 <label for="pickup-date">Preferred pickup or delivery date (at least 2 days in advance)</label><input id="pickup-date" name="pickupDate" type="date" required><label for="pickup-time">Preferred time (subject to confirmation)</label><select id="pickup-time" name="pickupTime" required><option value="">Choose a time</option></select>
 <label for="order-notes">Order notes (optional)</label><textarea id="order-notes" name="notes" maxlength="1000" placeholder="Flavors or other details…"></textarea>
-<div class="checkout-note"><h4>Before you order</h4><p><strong>Confirmation:</strong> I’ll contact you within 24 hours. Your order is not finalized until I confirm availability and your requested schedule.</p><p><strong>Payment:</strong> Full payment is required at checkout and processed securely through Stripe.</p></div>
+<div class="checkout-note"><h4>Before you order</h4><p><strong>Confirmation:</strong> I’ll contact you within 24 hours. Your order is not finalized until I confirm availability and your requested schedule.</p><p id="payment"><strong>Payment:</strong> Full payment is required at checkout and processed securely through Stripe.</p><p class="accepted-cards">Major credit and debit cards, including Visa, Mastercard, American Express and Discover.</p></div>
 <input type="hidden" id="payment-method" name="paymentMethod" value="Stripe"><p class="checkout-policies">Please review our <a href="#allergy-policy" data-policy="allergy-policy">food allergy notice</a> and <a href="#refund-policy" data-policy="refund-policy">cancellation &amp; refund policy</a> before ordering.</p><button class="cart-button" id="place-order" type="submit">Submit Order</button>
 <p class="checkout-support">Need help? <a href="mailto:bakedbynettaa@gmail.com">bakedbynettaa@gmail.com</a></p>
 <p id="preorder-status" role="status" aria-live="polite"></p>
 </form>
 
 </section>
-<section class="pay" id="payment"><h2 class="section-title">Payment Options</h2><p>All payments are processed securely through Stripe at checkout.</p></section>
 <section class="reviews" id="reviews"><h2 class="section-title">Customer Reviews <span class="champagne-sparkle" aria-hidden="true">✧</span></h2>
 <p class="reviews-intro">Have you tried something from Baked By Netta? I’d love to hear what you think!</p>
 <div class="review-status" id="review-status" role="status" aria-live="polite">Loading customer reviews…</div><div class="review-grid" id="review-grid" aria-live="polite"></div>
@@ -356,7 +357,6 @@ footer{background:#f8dce5;border-top:2px solid var(--champagne-edge)}
   function renderReviews(items) {
     grid.replaceChildren();
     if (!items.length) {
-      grid.appendChild(safeText('p', 'Be the first to leave a review'));
       return;
     }
     items.forEach(item => {
