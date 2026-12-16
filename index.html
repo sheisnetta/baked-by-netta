@@ -183,23 +183,24 @@ section{border-bottom-color:#dfc8a0}
 .tiktok{background:linear-gradient(120deg,#fff3f6,#f9e8df)}
 footer{background:linear-gradient(110deg,#f8dce5,#faedf0 58%,#f4e2c9);border-top-color:var(--champagne-line)}
 
-/* Light-to-warm champagne progression down the page; blush stays dominant. */
-header{background:linear-gradient(125deg,#fff0f5 0%,#f8dce6 72%,#fdf3e7 100%);border-bottom-color:#e4ccaa}
-.hero-copy{background:radial-gradient(ellipse at 100% 42%,#faedd7 0%,#f7ddda 34%,transparent 70%),linear-gradient(125deg,#f9e1e8,#f4c8d5 60%,#fbeef2);border-left-color:#ddc29c}
-#christmas-box{--section-gold:#dfc59d}
-.menu{background:linear-gradient(112deg,#fff8fa 0%,#fff3f6 68%,#f8ebd7 100%);border-bottom-color:#dfc59d}
-.menu-accordions details{border-color:#dfc59d;background:#fff9f0}
-.menu-accordions summary{background:linear-gradient(105deg,#f8dfe7 0%,#f9e4e7 62%,#f4e3c9 100%)}
-.preorder{background:linear-gradient(112deg,#fff3f6 0%,#fae8ed 70%,#f1dfc4 100%);border-bottom-color:#d7ba8d}
-.product-category,.product-option,.cart-panel,.checkout-panel{border-color:#d7ba8d}
-.product-category summary{background:linear-gradient(105deg,#f8dfe7 0%,#f7e3e4 64%,#f1dcc0 100%)}
-.product-option{background:linear-gradient(135deg,#fffaf8 0%,#fff3e5 100%)}
-#payment{background:linear-gradient(110deg,#fff2f6 0%,#f9e5e9 67%,#eed9b9 100%);border-bottom-color:#d2ae7a}
-.reviews{background:linear-gradient(112deg,#fff3f6 0%,#fae7ed 60%,#ecd6b6 100%);border-bottom-color:#cba872}
-.review-form,.review-card{border-color:#cba872}
-.review-card{background:linear-gradient(115deg,#fff3f6 0%,#fff7ec 100%)}
-.tiktok{background:linear-gradient(110deg,#fbe8ee 0%,#f7dfe6 62%,#e8cba2 100%);border-bottom-color:#c7a065}
-footer{background:linear-gradient(110deg,#f5d5df 0%,#f7e4e8 55%,#e5c397 100%);border-top-color:#c7a065}
+/* Intentional solid champagne accents with consistent pink section backgrounds. */
+:root{--champagne-panel:#f4e6ce;--champagne-soft:#fff8ec;--champagne-edge:#d4b57b}
+header{background:#fae4eb;border-bottom-color:var(--champagne-edge)}
+nav{background:#fff5f8;border-bottom:2px solid var(--champagne-edge)}
+.hero-copy{background:linear-gradient(120deg,#f9e1e8,#f4c8d5 72%,#f8e7d8);border-left-color:var(--champagne-edge)}
+section{border-bottom-color:var(--champagne-edge)}
+.menu,.reviews{background:#fff8fa}
+.preorder,.tiktok{background:#fff1f5}
+#payment{background:#fff8fa}
+.menu-accordions details,.product-category{background:var(--champagne-soft);border-color:var(--champagne-edge)}
+.menu-accordions summary,.product-category summary{background:var(--champagne-panel);color:#805566}
+.product-option{background:#fff9fb;border-color:var(--champagne-edge)}
+.product-option select{background:#fff1f5;border-color:#dfc8a0}
+.coming{background:var(--champagne-panel);border-color:var(--champagne-edge)}
+.cart-panel,.checkout-panel,.review-form{background:#fffafd;border-color:var(--champagne-edge)}
+.choice-row,.review-card{background:#fff3f6;border-color:var(--champagne-edge)}
+.checkout-note{background:var(--champagne-soft);border-color:var(--champagne-edge)}
+footer{background:#f8dce5;border-top:2px solid var(--champagne-edge)}
 </style>
 </head><body><div class="wrap">
 <div class="topline"><span class="champagne-sparkle" aria-hidden="true">✧</span> FRESHLY BAKED. MADE WITH LOVE. <span class="champagne-sparkle" aria-hidden="true">✧</span></div>
