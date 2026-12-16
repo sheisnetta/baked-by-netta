@@ -1,5 +1,5 @@
 import { productionDeploy } from "../deploy-mode.mjs";
-import {shippingAllowed,shippingSettings,shippingRates,validShippingAddress} from "../family-shipping.mjs";
+import {shippingAllowed,shippingSettings,shippingRates,validShippingAddress,shippingEligible} from "../family-shipping.mjs";
 import {stripeCheckout} from "./stripe-checkout.mjs";
 import {availabilitySettings,vacationActive,blockedDate,blockedSlots} from "./availability-settings.mjs";
 import {bookedTimes} from "./get-availability.mjs";
@@ -87,7 +87,7 @@ export default async request => {
     const key = String(requested.id || ""), qty = Number(requested.quantity), product = defaults[key];
     const stock = Number(saved?.[key]?.stock ?? product?.stock ?? 0);
     if (!product || product.hidden || !Number.isInteger(qty) || qty < 1 || qty > 20) return reply({ error: "One of the selected items is invalid." }, 400);
-    if(shipping&&product.group!=="cookie")return reply({error:"Only eligible cookies can be shipped. Please update your cart."},400);
+    if(shipping&&!shippingEligible(key,product))return reply({error:"Only cookies other than Churro are eligible for shipping. Please remove pickup-only or delivery-only items from your cart."},400);
     if (stock < qty) return reply({ error: product.name + " does not have enough availability. Please update your cart." }, 409);
     cleanItems.push({ id:key, name:product.name, quantity:qty, unitPrice:product.price, lineTotal:product.price*qty });
     subtotal += product.price*qty;
