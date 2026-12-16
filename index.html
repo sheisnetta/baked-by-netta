@@ -65,6 +65,14 @@ details[open]>summary:after{content:"−"}
 .review-form label{display:block;font-weight:bold;margin:14px 0 6px;color:#8e6673}
 .review-form input[type=text],.review-form textarea,.review-form input[type=file]{width:100%;font:1rem Georgia,serif;background:white;border:1px solid #d8bdc3;border-radius:10px;padding:12px}
 .review-form textarea{min-height:110px}
+.review-photo-help,.review-feedback{font:.85rem Arial,sans-serif;color:#8c6873;line-height:1.5}
+.review-form input[type=file]{box-sizing:border-box;min-width:0}
+.review-photo-preview{display:block;max-width:100%;max-height:180px;object-fit:contain;border-radius:10px;margin:10px 0}
+.review-photo-preview[hidden]{display:none}
+.review-photo-link{display:block;margin:12px auto 0}
+.review-photo-image{display:block;width:100%;max-height:220px;object-fit:contain;border-radius:8px}
+.review-feedback{text-align:center;margin:10px 0 0}
+.review-feedback:empty{display:none}
 .rating-options{display:flex;gap:14px;flex-wrap:wrap;background:white;border:1px solid #d8bdc3;border-radius:10px;padding:12px}
 .rating-options label{display:flex;align-items:center;gap:5px;margin:0;font-weight:normal}
 .review-form .submit-row{text-align:center;margin-top:18px}
@@ -210,8 +218,14 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
 <label><input type="radio" name="rating" value="5" required> ★★★★★</label><label><input type="radio" name="rating" value="4"> ★★★★</label><label><input type="radio" name="rating" value="3"> ★★★</label><label><input type="radio" name="rating" value="2"> ★★</label><label><input type="radio" name="rating" value="1"> ★</label></div>
 <label for="review-message">Your review</label><textarea id="review-message" name="review" maxlength="1500" placeholder="What did you think?..." required></textarea>
 
+<label for="review-photo">Add a photo (optional)</label>
+<input id="review-photo" name="photo" type="file" accept="image/*" aria-describedby="review-photo-help">
+<p id="review-photo-help" class="review-photo-help">Share a photo of your treats. Large photos are resized automatically.</p>
+<img class="review-photo-preview" id="review-photo-preview" alt="Selected photo preview" hidden>
+<button type="button" id="review-photo-remove" hidden>Remove photo</button>
 <div class="spam-trap" aria-hidden="true"><label for="website-field">Leave this field empty</label><input id="website-field" type="text" name="website" tabindex="-1" autocomplete="off"></div>
 <div class="submit-row"><button class="btn primary" id="review-submit" type="submit">♡ Submit My Review ♡</button></div>
+<p class="review-feedback" id="review-feedback" role="status" aria-live="polite"></p>
 <p class="privacy-note">Reviews appear automatically after basic spam checks. Please only upload photos you have permission to share.</p>
 </form></section>
 <section class="tiktok" id="follow"><h2 class="section-title">♡ Follow Me on Social Media ♡</h2><p>Follow along for fresh bakes, sweet treats, and updates!</p><a class="btn" href="https://www.tiktok.com/@_bakedbynetta" target="_blank" rel="noopener">TikTok @_bakedbynetta</a> <a class="btn" href="https://www.instagram.com/_bakedbynetta/" target="_blank" rel="noopener">Instagram @_bakedbynetta</a></section>
@@ -223,6 +237,68 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
   const status = document.getElementById('review-status');
   const form = document.getElementById('customer-review-form');
   const submit = document.getElementById('review-submit');
+  const feedback = document.getElementById('review-feedback');
+  const photoInput = document.getElementById('review-photo');
+  const photoPreview = document.getElementById('review-photo-preview');
+  const photoRemove = document.getElementById('review-photo-remove');
+  let previewUrl = null;
+
+  function clearPreview() {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = null;
+    photoPreview.removeAttribute('src');
+    photoPreview.hidden = true;
+    photoRemove.hidden = true;
+  }
+
+  photoInput.addEventListener('change', () => {
+    clearPreview();
+    feedback.textContent = '';
+    const file = photoInput.files[0];
+    if (!file) return;
+    previewUrl = URL.createObjectURL(file);
+    photoPreview.src = previewUrl;
+    photoPreview.hidden = false;
+    photoRemove.hidden = false;
+  });
+  photoPreview.addEventListener('error', () => {
+    photoPreview.hidden = true;
+    if (photoInput.files[0]) feedback.textContent = 'This photo could not be previewed. Try choosing a JPG or PNG if it cannot be submitted.';
+  });
+  photoRemove.addEventListener('click', () => {
+    photoInput.value = '';
+    clearPreview();
+    feedback.textContent = '';
+  });
+
+  async function preparePhoto(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode().catch(() => { throw new Error('This photo could not be opened. Please choose a JPG or PNG photo.'); });
+      const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Could not prepare your photo. Please try another one.');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      let encoded = '';
+      for (const quality of [0.88, 0.7, 0.5]) {
+        encoded = canvas.toDataURL('image/jpeg', quality);
+        if (encoded.startsWith('data:image/jpeg;base64,') && encoded.length < 4 * 1024 * 1024) {
+          return { photoType: 'image/jpeg', photoData: encoded.split(',')[1] };
+        }
+      }
+      throw new Error('This photo is too large. Please choose a smaller image.');
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
   const stars = n => '★'.repeat(Number(n)) + '☆'.repeat(5 - Number(n));
 
   function safeText(tag, text, className) {
@@ -244,6 +320,22 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
       card.appendChild(safeText('div', stars(item.rating), 'review-stars'));
       card.appendChild(safeText('strong', item.name));
       card.appendChild(safeText('p', item.review));
+      if (typeof item.photoUrl === 'string' && /^\/\.netlify\/functions\/review-photo\?key=photo-[a-f0-9-]+\.(jpg|png|webp|gif)$/i.test(item.photoUrl)) {
+        const link = document.createElement('a');
+        link.href = item.photoUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.className = 'review-photo-link';
+        link.setAttribute('aria-label', 'View customer photo for ' + item.name);
+        const image = document.createElement('img');
+        image.src = item.photoUrl;
+        image.alt = 'Photo shared by ' + item.name;
+        image.className = 'review-photo-image';
+        image.loading = 'lazy';
+        image.addEventListener('error', () => link.remove());
+        link.appendChild(image);
+        card.appendChild(link);
+      }
       grid.appendChild(card);
     });
   }
@@ -271,8 +363,12 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
     };
     submit.disabled = true;
     submit.textContent = 'Submitting…';
-    status.textContent = '';
+    feedback.textContent = '';
+    photoInput.disabled = true;
+    photoRemove.disabled = true;
     try {
+      const file = data.get('photo');
+      if (file && file.size) Object.assign(payload, await preparePhoto(file));
       const response = await fetch('/.netlify/functions/submit-review', {
         method:'POST',
         headers:{'Content-Type':'application/json'},
@@ -281,12 +377,15 @@ footer{background:linear-gradient(110deg,#f8dce5,#fff0f4,#f4d4df);border-top:1px
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Your review could not be submitted.');
       form.reset();
-      status.textContent = 'Thank you! Your review has been published. ♥';
+      clearPreview();
+      feedback.textContent = 'Thank you! Your review has been published. ♥';
       await loadReviews();
     } catch (err) {
-      status.textContent = err.message || 'Something went wrong. Please try again.';
+      feedback.textContent = err.message || 'Something went wrong. Please try again.';
     } finally {
       submit.disabled = false;
+      photoInput.disabled = false;
+      photoRemove.disabled = false;
       submit.textContent = '♡ Submit My Review ♡';
     }
   });
