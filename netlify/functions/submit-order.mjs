@@ -1,7 +1,7 @@
 import { productionDeploy } from "../deploy-mode.mjs";
 import {shippingAllowed,shippingSettings,shippingRates,validShippingAddress,shippingEligible} from "../family-shipping.mjs";
 import {stripeCheckout} from "./stripe-checkout.mjs";
-import {availabilitySettings,vacationActive,blockedDate,blockedSlots} from "./availability-settings.mjs";
+import {availabilitySettings,vacationActive,blockedDate,blockedSlots,orderSlots} from "./availability-settings.mjs";
 import {bookedTimes} from "./get-availability.mjs";
 import { getStore } from "@netlify/blobs";
 import { randomUUID } from "node:crypto";
@@ -61,13 +61,12 @@ export default async request => {
   const pickupDate = String(data.pickupDate || "");
   const fulfillment = String(data.fulfillment || "");
   const pickupTime=String(data.pickupTime||"");
-  if(["15:00","15:30","16:00","16:30"].includes(pickupTime))return reply({error:"That time is unavailable. Please choose another time."},400);
-  if(!/^(11|12|13|14|15|16|17|18):(00|30)$/.test(pickupTime)||pickupTime>"17:00")return reply({error:"Choose an available pickup or delivery time."},400);
+  if(!orderSlots(fulfillment).includes(pickupTime))return reply({error:"Choose an available time."},400);
   const deliveryCity = String(data.deliveryCity || "").trim().slice(0,80);
   const deliveryAddress = String(data.deliveryAddress || "").trim().slice(0,180);
   const items = Array.isArray(data.items) ? data.items : [];
   const hasCookieBox=items.some(i=>i?.id==="christmas-box6");
-  if(hasCookieBox&&fulfillment!=="pickup")return reply({error:"Christmas boxes are available for pickup only."},400);
+  if(hasCookieBox&&fulfillment==="shipping")return reply({error:"Christmas boxes are not available for shipping."},400);
   if (!name || !phone || !/^\d{4}-\d{2}-\d{2}$/.test(pickupDate) || !["pickup","delivery","shipping"].includes(fulfillment) || !items.length || items.length > 100) {
     return reply({ error: "Please enter your name, phone number, preferred date, fulfillment method, and at least one item." }, 400);
   }
