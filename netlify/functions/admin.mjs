@@ -45,6 +45,20 @@ export default async request => {
  }
  if(request.method==="POST"){
   let data;try{data=await request.json();}catch{return reply({error:"Invalid request."},400);}
+  if(data.action==="review-reply"){
+   const id=String(data.id||"");
+   if(!/^[A-Za-z0-9_-]{1,100}$/.test(id))return reply({error:"Invalid review ID."},400);
+   const reviews=getStore({name:productionDeploy?"baked-by-netta-reviews":"baked-by-netta-reviews-test",consistency:"strong"});
+   const review=await reviews.get("review-"+id+".json",{type:"json"});
+   if(!review||review.id!==id)return reply({error:"Review not found."},404);
+   const replyKey="owner-reply-"+id+".json";
+   if(data.remove===true){await reviews.delete(replyKey);return reply({ok:true,ownerReply:null});}
+   const text=typeof data.text==="string"?data.text.trim():"";
+   if(!text||text.length>1000)return reply({error:"Enter a reply of 1–1,000 characters."},400);
+   const ownerReply={text,updatedAt:new Date().toISOString()};
+   await reviews.setJSON(replyKey,ownerReply);
+   return reply({ok:true,ownerReply});
+  }
   if(data.action==="family-shipping"){const old=await shippingSettings(store),code=String(data.code||"").trim();if(typeof data.enabled!=="boolean"||typeof data.interstate!=="boolean"||(code&&!/^[A-Za-z0-9_-]{8,64}$/.test(code))||(data.enabled&&!code&&!old.hash))return reply({error:"Enter a valid code of 8–64 characters."},400);await store.setJSON("family-shipping-settings",{enabled:data.enabled,interstate:data.interstate,hash:code?digest(code):old.hash});return reply({ok:true});}
   if(data.action==="test-email"){
    const email=String(data.email||"").trim(),status=String(data.status||"");

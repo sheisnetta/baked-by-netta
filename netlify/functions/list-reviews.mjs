@@ -7,13 +7,18 @@ export default async (request) => {
   }
 
   try {
-    const store = getStore(productionDeploy?"baked-by-netta-reviews":"baked-by-netta-reviews-test");
+    const store = getStore({name:productionDeploy?"baked-by-netta-reviews":"baked-by-netta-reviews-test",consistency:"strong"});
     const { blobs } = await store.list({ prefix: "review-" });
     const reviews = [];
 
     for (const blob of blobs) {
       const item = await store.get(blob.key, { type: "json" });
-      if (item) reviews.push(item);
+      if (!item) continue;
+      const id=String(item.id||"");
+      const saved=/^[A-Za-z0-9_-]{1,100}$/.test(id)
+        ? await store.get("owner-reply-"+id+".json",{type:"json"}) : null;
+      const ownerReply=saved&&typeof saved.text==="string"&&saved.text.trim()?{text:saved.text,updatedAt:saved.updatedAt}:null;
+      reviews.push({...item,ownerReply});
     }
 
     reviews.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
