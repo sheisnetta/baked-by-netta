@@ -1,6 +1,6 @@
 import {shippingSettings,digest} from "../family-shipping.mjs";
 import { productionDeploy } from "../deploy-mode.mjs";
-import {availabilitySettings,vacationActive,blockedDate,blockedSlots} from "./availability-settings.mjs";
+import {availabilitySettings,vacationActive,blockedDate,blockedSlots,orderSlots} from "./availability-settings.mjs";
 import {bookedTimes} from "./get-availability.mjs";
 import { getStore } from "@netlify/blobs";
 const reply=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store"}});
@@ -45,6 +45,20 @@ export default async request => {
  }
  if(request.method==="POST"){
   let data;try{data=await request.json();}catch{return reply({error:"Invalid request."},400);}
+  if(data.action==="review-reply"){
+   const id=String(data.id||"");
+   if(!/^[A-Za-z0-9_-]{1,100}$/.test(id))return reply({error:"Invalid review ID."},400);
+   const reviews=getStore({name:productionDeploy?"baked-by-netta-reviews":"baked-by-netta-reviews-test",consistency:"strong"});
+   const review=await reviews.get("review-"+id+".json",{type:"json"});
+   if(!review||review.id!==id)return reply({error:"Review not found."},404);
+   const replyKey="owner-reply-"+id+".json";
+   if(data.remove===true){await reviews.delete(replyKey);return reply({ok:true,ownerReply:null});}
+   const text=typeof data.text==="string"?data.text.trim():"";
+   if(!text||text.length>1000)return reply({error:"Enter a reply of 1–1,000 characters."},400);
+   const ownerReply={text,updatedAt:new Date().toISOString()};
+   await reviews.setJSON(replyKey,ownerReply);
+   return reply({ok:true,ownerReply});
+  }
   if(data.action==="family-shipping"){const old=await shippingSettings(store),code=String(data.code||"").trim();if(typeof data.enabled!=="boolean"||typeof data.interstate!=="boolean"||(code&&!/^[A-Za-z0-9_-]{8,64}$/.test(code))||(data.enabled&&!code&&!old.hash))return reply({error:"Enter a valid code of 8–64 characters."},400);await store.setJSON("family-shipping-settings",{enabled:data.enabled,interstate:data.interstate,hash:code?digest(code):old.hash});return reply({ok:true});}
   if(data.action==="test-email"){
    const email=String(data.email||"").trim(),status=String(data.status||"");
@@ -63,7 +77,7 @@ export default async request => {
   }
   if(data.action==="availability"){
    const s=data.settings,date=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
-   if(!s||typeof s.vacation!=="boolean"||!(s.until===""||date(s.until))||typeof s.message!=="string"||s.message.length>500||!Array.isArray(s.ranges)||s.ranges.length>365||!s.ranges.every(r=>r&&date(r.start)&&date(r.end)&&r.start<=r.end)||!Array.isArray(s.times)||s.times.length>1000||!s.times.every(t=>t&&date(t.date)&&/^(11|12|13|14|15|16|17|18):(00|30)$/.test(t.time)&&t.time<="18:00"))return reply({error:"Invalid availability settings."},400);
+   if(!s||typeof s.vacation!=="boolean"||!(s.until===""||date(s.until))||typeof s.message!=="string"||s.message.length>500||!Array.isArray(s.ranges)||s.ranges.length>365||!s.ranges.every(r=>r&&date(r.start)&&date(r.end)&&r.start<=r.end)||!Array.isArray(s.times)||s.times.length>1000||!s.times.every(t=>t&&date(t.date)&&/^(09|10|11|12|13|14|15|16|17|18):(00|30)$/.test(t.time)&&t.time<="18:00"))return reply({error:"Invalid availability settings."},400);
    await store.setJSON("availability-settings",s);return reply({ok:true});
   }
   if(data.action==="catalog"){
@@ -83,7 +97,7 @@ export default async request => {
    if(!/^[0-9a-f-]{36}$/i.test(id)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)return reply({error:"Invalid schedule."},400);
    const key="order-"+id+".json",order=await store.get(key,{type:"json"});if(!order)return reply({error:"Order not found."},404);
    if(order.pickupDate===date&&order.pickupTime===time)return reply({ok:true,emailStatus:"skipped"});
-   if(!/^(11|12|13|14|15|16|17):(00|30)$/.test(time)||time>"17:00")return reply({error:"Choose a time between 11 AM and 5 PM in 30-minute intervals."},400);
+   if(!orderSlots(order.fulfillment,true).includes(time))return reply({error:"Choose an available time in 30-minute intervals."},400);
    if(order.status!=="Cancelled"&&(await bookedTimes(store,date,id)).includes(time))return reply({error:"That time is already booked."},409);
    const old=order.pickupDate+" at "+displayTime(order.pickupTime);order.requestedDate??=order.pickupDate;order.requestedTime??=order.pickupTime||null;order.pickupDate=date;order.pickupTime=time;await store.setJSON(key,order);
    let emailStatus="skipped";if(order.email){try{const method=order.fulfillment==="shipping"?"shipping preparation":order.fulfillment==="delivery"?"delivery":"pickup";const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"schedule-"+id+"-"+crypto.randomUUID()},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[order.email],subject:"Your "+method+" schedule has been updated ♡",text:"Hi "+order.name.split(" ")[0]+",\n\nYour "+method+" schedule has been updated.\nPrevious: "+old+"\nUpdated: "+date+" at "+displayTime(time)+" (Eastern time)\nOrder number: BBN-"+id.slice(0,8).toUpperCase()+"\n\nIf this time does not work for you, please let me know. Thank you for supporting Baked By Netta! ♡"}),signal:AbortSignal.timeout(5000)});emailStatus=response.ok?"sent":"failed";}catch{emailStatus="failed";}}
