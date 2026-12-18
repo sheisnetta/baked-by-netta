@@ -45,6 +45,22 @@ export default async request => {
  }
  if(request.method==="POST"){
   let data;try{data=await request.json();}catch{return reply({error:"Invalid request."},400);}
+  if(data.action==="review-delete"){
+   const id=String(data.id||"");
+   if(!/^[A-Za-z0-9_-]{1,100}$/.test(id))return reply({error:"Invalid review ID."},400);
+   const reviews=getStore({name:productionDeploy?"baked-by-netta-reviews":"baked-by-netta-reviews-test",consistency:"strong"});
+   const key="review-"+id+".json";
+   try{
+    const review=await reviews.get(key,{type:"json"});
+    if(!review||review.id!==id)return reply({error:"Review not found."},404);
+    await reviews.delete(key);
+    const cleanup=[Promise.resolve().then(()=>reviews.delete("owner-reply-"+id+".json"))];
+    const photoMatch=typeof review.photoUrl==="string"&&review.photoUrl.match(/^\/\.netlify\/functions\/review-photo\?key=(photo-[a-f0-9-]+\.(?:jpg|png|webp|gif))$/i);
+    if(photoMatch)cleanup.push(Promise.resolve().then(()=>getStore(productionDeploy?"baked-by-netta-review-photos":"baked-by-netta-review-photos-test").delete(photoMatch[1])));
+    const results=await Promise.allSettled(cleanup);
+    return reply({ok:true,...(results.some(r=>r.status==="rejected")?{warning:"Review deleted, but an associated reply or photo could not be cleaned up."}:{})});
+   }catch{return reply({error:"Unable to delete review. Please refresh and try again."},500);}
+  }
   if(data.action==="review-reply"){
    const id=String(data.id||"");
    if(!/^[A-Za-z0-9_-]{1,100}$/.test(id))return reply({error:"Invalid review ID."},400);
