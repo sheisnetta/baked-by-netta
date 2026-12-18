@@ -1,4 +1,7 @@
 import { productionDeploy } from "../deploy-mode.mjs";
+import {calculateDiscount} from "../../discounts.mjs";
+import {loadDiscounts,publicDiscounts,findPromo} from "../discount-settings.mjs";
+import {loadSiteSettings,productAvailable,deliveryRate} from "../site-settings.mjs";
 import {shippingAllowed,shippingSettings,shippingRates,validShippingAddress,shippingEligible} from "../family-shipping.mjs";
 import {stripeCheckout} from "./stripe-checkout.mjs";
 import {availabilitySettings,vacationActive,blockedDate,blockedSlots,orderSlots} from "./availability-settings.mjs";
@@ -53,6 +56,9 @@ export default async request => {
   if (request.method !== "POST") return reply({ error: "Method not allowed." }, 405);
   let data;
   try { data = await request.json(); } catch { return reply({ error: "Please review your order details." }, 400); }
+  const tipCents=data.tipCents===undefined?0:data.tipCents;
+  if(!Number.isSafeInteger(tipCents)||tipCents<0||tipCents>10000)return reply({error:"Invalid tip. Choose No tip or enter an amount from $0 to $100."},400);
+  const tip=tipCents/100;
   const name = String(data.name || "").trim().slice(0,80);
   const email = String(data.email || "").trim();
   if(email.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply({error:"Please enter a valid email address."},400);
@@ -61,7 +67,8 @@ export default async request => {
   const pickupDate = String(data.pickupDate || "");
   const fulfillment = String(data.fulfillment || "");
   const pickupTime=String(data.pickupTime||"");
-  if(!orderSlots(fulfillment).includes(pickupTime))return reply({error:"Choose an available time."},400);
+  const store = getStore({name:productionDeploy?"baked-by-netta-store":"baked-by-netta-test-store",consistency:"strong"}),siteSettings=await loadSiteSettings(store);
+  if(!orderSlots(fulfillment,false,siteSettings).includes(pickupTime))return reply({error:"Choose an available time."},400);
   const deliveryCity = String(data.deliveryCity || "").trim().slice(0,80);
   const deliveryAddress = String(data.deliveryAddress || "").trim().slice(0,180);
   const items = Array.isArray(data.items) ? data.items : [];
@@ -70,9 +77,8 @@ export default async request => {
   if (!name || !phone || !/^\d{4}-\d{2}-\d{2}$/.test(pickupDate) || !["pickup","delivery","shipping"].includes(fulfillment) || !items.length || items.length > 100) {
     return reply({ error: "Please enter your name, phone number, preferred date, fulfillment method, and at least one item." }, 400);
   }
-  if (pickupDate < addDays(localDateInBoston(), hasCookieBox ? 3 : 2)) return reply({ error: hasCookieBox ? "Please choose an available date." : "Please choose a preferred date at least 2 days in advance." }, 400);
+  if (pickupDate < addDays(localDateInBoston(), hasCookieBox ? siteSettings.holidayLeadDays : siteSettings.leadDays)) return reply({ error: hasCookieBox ? "Please choose an available date." : "Please choose a preferred date at least "+siteSettings.leadDays+" days in advance." }, 400);
   if (fulfillment === "delivery" && (!deliveryCity || !deliveryAddress)) return reply({ error: "Please enter your delivery address and city or town." }, 400);
-  const store = getStore({name:productionDeploy?"baked-by-netta-store":"baked-by-netta-test-store",consistency:"strong"});
   const shipping=fulfillment==="shipping",shippingSpeed=String(data.shippingSpeed||"");
   const shipSettings=shipping?await shippingSettings(store):null,shippingAddress=shipping?validShippingAddress(data,shipSettings):null;
   if(shipping&&(!await shippingAllowed(store,data.shippingCode)||!Object.hasOwn(shippingRates,shippingSpeed)||!shippingAddress))return reply({error:"Valid promo code, shipping speed and eligible shipping address required."},400);
@@ -85,21 +91,31 @@ export default async request => {
   for (const requested of items) {
     const key = String(requested.id || ""), qty = Number(requested.quantity), product = defaults[key];
     const stock = Number(saved?.[key]?.stock ?? product?.stock ?? 0);
-    if (!product || product.hidden || !Number.isInteger(qty) || qty < 1 || qty > 20) return reply({ error: "One of the selected items is invalid." }, 400);
+    if (!product || product.hidden || !productAvailable(siteSettings,key) || !Number.isInteger(qty) || qty < 1 || qty > 20) return reply({ error: "One of the selected items is invalid." }, 400);
     if(shipping&&!shippingEligible(key,product))return reply({error:"Only cookies other than Churro are eligible for shipping. Please remove pickup-only or delivery-only items from your cart."},400);
     if (stock < qty) return reply({ error: product.name + " does not have enough availability. Please update your cart." }, 409);
     cleanItems.push({ id:key, name:product.name, quantity:qty, unitPrice:product.price, lineTotal:product.price*qty });
     subtotal += product.price*qty;
   }
-  const normalizedCity = deliveryCity.toLowerCase().replace(/\s+/g, " ").replace(/,\s*(ma|massachusetts)$/, "").trim();
-  if (fulfillment === "delivery" && !["methuen", "lawrence"].includes(normalizedCity)) return reply({error:"Delivery is available only in Methuen and Lawrence, Massachusetts. Please choose pickup."},400);
-  const deliveryFee = fulfillment === "delivery" ? 4 : 0;
+  if(Math.round(subtotal*100)<siteSettings.minSubtotalCents)return reply({error:"Order minimum before discounts is $"+(siteSettings.minSubtotalCents/100).toFixed(2)+"."},400);
+  const rate=fulfillment==="delivery"?deliveryRate(siteSettings,deliveryCity):0;
+  if(rate===null)return reply({error:"That city is outside the current delivery area. Please choose pickup."},400);
+  const deliveryFee=rate/100;
   const shippingFee=shipping?shippingRates[shippingSpeed]:0;
-  const total = deliveryFee === null ? null : subtotal + deliveryFee + shippingFee;
+  const rules=await loadDiscounts(store);
+  const code=typeof data.discountCode==="string"?data.discountCode.trim():"";
+  const promo=code?findPromo(rules,code):null;
+  if(code&&!promo)return reply({error:"That discount code is no longer available. Remove it or try another code."},409);
+  const quote=calculateDiscount(cleanItems,publicDiscounts(rules),promo);
+  if(data.expectedDiscountCents!==undefined&&data.expectedDiscountCents!==quote.discountCents)return reply({error:"The discount changed. Refresh your cart before checkout."},409);
+  const discount=quote.discountCents/100;
+  const total=(quote.subtotalCents-quote.discountCents+Math.round((deliveryFee+shippingFee)*100)+tipCents)/100;
+  if(data.expectedTotalCents!==undefined&&data.expectedTotalCents!==Math.round(total*100))return reply({error:"Prices or fees have changed. Refresh the cart and review the total."},409);
   const paymentMethod=String(data.paymentMethod||"Stripe");if(paymentMethod!=="Stripe")return reply({error:"Please pay securely through Stripe."},400);
-  const order = { paymentPreference:paymentMethod,id:randomUUID(), name, phone, email, notes, pickupDate, pickupTime, requestedDate:pickupDate, requestedTime:pickupTime, fulfillment, deliveryCity:fulfillment === "delivery" ? deliveryCity : "", deliveryAddress:fulfillment === "delivery" ? deliveryAddress : "", items:cleanItems, subtotal, deliveryFee, shippingFee, shippingSpeed:shipping?shippingSpeed:"", shippingAddress:shipping?shippingAddress:"", total, status:"New", createdAt:new Date().toISOString() };
+  const order = { paymentPreference:paymentMethod,id:randomUUID(), name, phone, email, notes, pickupDate, pickupTime, requestedDate:pickupDate, requestedTime:pickupTime, fulfillment, deliveryCity:fulfillment === "delivery" ? deliveryCity : "", deliveryAddress:fulfillment === "delivery" ? deliveryAddress : "", items:cleanItems, subtotal, discount, discountLabel:quote.label, discountCode:quote.kind==="promo"?promo.code:"", tip, deliveryFee, shippingFee, shippingSpeed:shipping?shippingSpeed:"", shippingAddress:shipping?shippingAddress:"", total, status:"New", createdAt:new Date().toISOString() };
   // Requests remain pending; inventory is not deducted until the owner confirms the order.
-  if((await bookedTimes(store,pickupDate)).includes(pickupTime))return reply({error:"That time is already booked. Please choose another time."},409);
+  const booked=await bookedTimes(store,pickupDate);if(siteSettings.maxOrdersPerDay>0&&booked.length>=siteSettings.maxOrdersPerDay)return reply({error:"That date has reached its order limit. Choose another date."},409);
+  if(booked.includes(pickupTime))return reply({error:"That time is already booked. Please choose another time."},409);
   if(paymentMethod==="Stripe"){
    const live=productionDeploy;
    if(live&&process.env.STRIPE_LIVE_ENABLED!=="true")return reply({error:"Card checkout is temporarily unavailable."},503);

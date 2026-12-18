@@ -1,5 +1,7 @@
 import {shippingSettings,digest} from "../family-shipping.mjs";
 import { productionDeploy } from "../deploy-mode.mjs";
+import {loadDiscounts,saveDiscounts,validateDiscount} from "../discount-settings.mjs";
+import {loadSiteSettings,validateSiteSettings,validateMenuSettings} from "../site-settings.mjs";
 import {availabilitySettings,vacationActive,blockedDate,blockedSlots,orderSlots} from "./availability-settings.mjs";
 import {bookedTimes} from "./get-availability.mjs";
 import { getStore } from "@netlify/blobs";
@@ -20,7 +22,7 @@ async function sendOrderEmail(order,status){
  const [subject,message]=templates[status],first=String(order.name||"").trim().split(/\s+/)[0]||"there";
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const money=v=>"$"+Number(v).toFixed(2);
- const details=["Order number: BBN-"+order.id.slice(0,8).toUpperCase(),(order.status==="New"?"Preferred schedule: ":"Scheduled date/time: ")+order.pickupDate+" at "+displayTime(order.pickupTime),"Method: "+(order.fulfillment==="shipping"?"Shipping — "+order.shippingSpeed:order.fulfillment==="delivery"?"Local delivery":"Pickup"),...(order.items||[]).map(i=>i.name+" × "+i.quantity),order.total==null?"Subtotal: "+money(order.subtotal)+" (delivery fee to be confirmed)":"Total: "+money(order.total)];
+ const details=["Order number: BBN-"+order.id.slice(0,8).toUpperCase(),(order.status==="New"?"Preferred schedule: ":"Scheduled date/time: ")+order.pickupDate+" at "+displayTime(order.pickupTime),"Method: "+(order.fulfillment==="shipping"?"Shipping — "+order.shippingSpeed:order.fulfillment==="delivery"?"Local delivery":"Pickup"),...(order.items||[]).map(i=>i.name+" × "+i.quantity),...(Number(order.discount)>0?["Discount: −"+money(order.discount)]:[]),...(Number(order.tip)>0?["Optional tip: "+money(order.tip)]:[]),order.total==null?"Subtotal: "+money(order.subtotal)+" (delivery fee to be confirmed)":"Total: "+money(order.total)];
  const paymentMessage="Please contact bakedbynettaa@gmail.com for assistance with payment on your existing order.";
  const paymentHtml=status==="Confirmed"&&!order.stripeSessionId&&order.payment?.status!=="Paid"?"<p><strong>"+esc(paymentMessage)+"</strong></p>":"";
  const paymentText=status==="Confirmed"&&!order.stripeSessionId&&order.payment?.status!=="Paid"?"\n\n"+paymentMessage:"";
@@ -41,10 +43,48 @@ export default async request => {
   orders.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
   const inventory=await loadInventory(store);
   const shipping=await shippingSettings(store);
-  return reply({orders,inventory,shipping:{enabled:shipping.enabled,configured:!!shipping.hash,interstate:shipping.interstate},availability:await availabilitySettings(store),recipes:await store.get("recipes",{type:"json"})||{}});
+  return reply({orders,inventory,discounts:await loadDiscounts(store),siteSettings:await loadSiteSettings(store),shipping:{enabled:shipping.enabled,configured:!!shipping.hash,interstate:shipping.interstate},availability:await availabilitySettings(store),recipes:await store.get("recipes",{type:"json"})||{}});
  }
  if(request.method==="POST"){
   let data;try{data=await request.json();}catch{return reply({error:"Invalid request."},400);}
+  if(data.action==="site-settings"){
+   try{const settings=validateSiteSettings(data.settings,await loadSiteSettings(store));await store.setJSON("site-settings",settings);return reply({ok:true,settings});}catch(e){return reply({error:e.message||"Unable to save settings."},400);}
+  }
+  if(data.action==="menu-presentation"){
+   try{const settings=await loadSiteSettings(store),{ids,entry}=validateMenuSettings(data,defaults);for(const id of ids)settings.menu[id]=entry;await store.setJSON("site-settings",settings);return reply({ok:true,settings});}catch(e){return reply({error:e.message||"Unable to save menu settings."},400);}
+  }
+  if(data.action==="menu-photo-upload"){
+   try{
+    if(typeof data.image!=="string"||data.image.length>2200000)return reply({error:"Choose an image smaller than 1.5 MB."},400);
+    const buffer=Buffer.from(data.image,"base64");if(!buffer.length||buffer.length>1500000)return reply({error:"Choose an image smaller than 1.5 MB."},400);
+    let ext="",mime="";
+    if(buffer[0]===255&&buffer[1]===216&&buffer[2]===255){ext="jpg";mime="image/jpeg";}
+    else if(buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))){ext="png";mime="image/png";}
+    else if(buffer.subarray(0,4).toString()==="RIFF"&&buffer.subarray(8,12).toString()==="WEBP"){ext="webp";mime="image/webp";}
+    if(!ext)return reply({error:"Use a JPG, PNG or WEBP photo."},400);
+    const key="menu-"+crypto.randomUUID()+"."+ext;
+    await getStore(productionDeploy?"baked-by-netta-menu-photos":"baked-by-netta-menu-photos-test").set(key,buffer,{metadata:{contentType:mime}});
+    return reply({ok:true,key});
+   }catch{return reply({error:"Unable to upload photo."},503);}
+  }
+  if(data.action==="discount-save"){
+   try{
+    const rules=await loadDiscounts(store),id=data.id?String(data.id):crypto.randomUUID();
+    if(!/^[a-f0-9-]{36}$/i.test(id))return reply({error:"Invalid discount ID."},400);
+    const index=rules.findIndex(r=>r.id===id);
+    if(data.id&&index<0)return reply({error:"Discount not found. Refresh and try again."},404);
+    const entry={id,...validateDiscount(data,defaults)};
+    if(entry.scope==="promo"&&rules.some(r=>r.id!==id&&r.scope==="promo"&&r.code===entry.code))return reply({error:"That promo code already exists."},409);
+    if(index<0&&rules.length>=100)return reply({error:"Delete an old discount before adding another."},400);
+    if(index<0)rules.push(entry);else rules[index]=entry;
+    await saveDiscounts(store,rules);return reply({ok:true,discounts:rules});
+   }catch(e){return reply({error:e.message||"Unable to save discount."},400);}
+  }
+  if(data.action==="discount-delete"){
+   const rules=await loadDiscounts(store),id=String(data.id||""),next=rules.filter(r=>r.id!==id);
+   if(next.length===rules.length)return reply({error:"Discount not found."},404);
+   await saveDiscounts(store,next);return reply({ok:true,discounts:next});
+  }
   if(data.action==="review-delete"){
    const id=String(data.id||"");
    if(!/^[A-Za-z0-9_-]{1,100}$/.test(id))return reply({error:"Invalid review ID."},400);
@@ -93,7 +133,7 @@ export default async request => {
   }
   if(data.action==="availability"){
    const s=data.settings,date=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
-   if(!s||typeof s.vacation!=="boolean"||!(s.until===""||date(s.until))||typeof s.message!=="string"||s.message.length>500||!Array.isArray(s.ranges)||s.ranges.length>365||!s.ranges.every(r=>r&&date(r.start)&&date(r.end)&&r.start<=r.end)||!Array.isArray(s.times)||s.times.length>1000||!s.times.every(t=>t&&date(t.date)&&/^(09|10|11|12|13|14|15|16|17|18):(00|30)$/.test(t.time)&&t.time<="18:00"))return reply({error:"Invalid availability settings."},400);
+   if(!s||typeof s.vacation!=="boolean"||!(s.until===""||date(s.until))||typeof s.message!=="string"||s.message.length>500||!Array.isArray(s.ranges)||s.ranges.length>365||!s.ranges.every(r=>r&&date(r.start)&&date(r.end)&&r.start<=r.end)||!Array.isArray(s.times)||s.times.length>1000||!s.times.every(t=>t&&date(t.date)&&/^(?:[01]\d|2[0-3]):(?:00|30)$/.test(t.time)))return reply({error:"Invalid availability settings."},400);
    await store.setJSON("availability-settings",s);return reply({ok:true});
   }
   if(data.action==="catalog"){
@@ -113,7 +153,7 @@ export default async request => {
    if(!/^[0-9a-f-]{36}$/i.test(id)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)return reply({error:"Invalid schedule."},400);
    const key="order-"+id+".json",order=await store.get(key,{type:"json"});if(!order)return reply({error:"Order not found."},404);
    if(order.pickupDate===date&&order.pickupTime===time)return reply({ok:true,emailStatus:"skipped"});
-   if(!orderSlots(order.fulfillment,true).includes(time))return reply({error:"Choose an available time in 30-minute intervals."},400);
+   if(!orderSlots(order.fulfillment,true,await loadSiteSettings(store)).includes(time))return reply({error:"Choose an available time in 30-minute intervals."},400);
    if(order.status!=="Cancelled"&&(await bookedTimes(store,date,id)).includes(time))return reply({error:"That time is already booked."},409);
    const old=order.pickupDate+" at "+displayTime(order.pickupTime);order.requestedDate??=order.pickupDate;order.requestedTime??=order.pickupTime||null;order.pickupDate=date;order.pickupTime=time;await store.setJSON(key,order);
    let emailStatus="skipped";if(order.email){try{const method=order.fulfillment==="shipping"?"shipping preparation":order.fulfillment==="delivery"?"delivery":"pickup";const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"schedule-"+id+"-"+crypto.randomUUID()},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[order.email],subject:"Your "+method+" schedule has been updated ♡",text:"Hi "+order.name.split(" ")[0]+",\n\nYour "+method+" schedule has been updated.\nPrevious: "+old+"\nUpdated: "+date+" at "+displayTime(time)+" (Eastern time)\nOrder number: BBN-"+id.slice(0,8).toUpperCase()+"\n\nIf this time does not work for you, please let me know. Thank you for supporting Baked By Netta! ♡"}),signal:AbortSignal.timeout(5000)});emailStatus=response.ok?"sent":"failed";}catch{emailStatus="failed";}}
