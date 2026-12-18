@@ -20,7 +20,7 @@ async function sendOrderEmail(order,status){
  const [subject,message]=templates[status],first=String(order.name||"").trim().split(/\s+/)[0]||"there";
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const money=v=>"$"+Number(v).toFixed(2);
- const details=["Order number: BBN-"+order.id.slice(0,8).toUpperCase(),(order.status==="New"?"Preferred schedule: ":"Scheduled date/time: ")+order.pickupDate+" at "+displayTime(order.pickupTime),"Method: "+(order.fulfillment==="shipping"?"Shipping — "+order.shippingSpeed:order.fulfillment==="delivery"?"Local delivery":"Pickup"),...(order.items||[]).map(i=>i.name+" × "+i.quantity),order.total==null?"Subtotal: "+money(order.subtotal)+" (delivery fee to be confirmed)":"Total: "+money(order.total)];
+ const details=["Order number: BBN-"+order.id.slice(0,8).toUpperCase(),(order.status==="New"?"Preferred schedule: ":"Scheduled date/time: ")+order.pickupDate+" at "+displayTime(order.pickupTime),"Method: "+(order.fulfillment==="shipping"?"Shipping — "+order.shippingSpeed:order.fulfillment==="delivery"?"Local delivery":"Pickup"),...(order.items||[]).map(i=>i.name+" × "+i.quantity),...(Number(order.tip)>0?["Optional tip: "+money(order.tip)]:[]),order.total==null?"Subtotal: "+money(order.subtotal)+" (delivery fee to be confirmed)":"Total: "+money(order.total)];
  const paymentMessage="Please contact bakedbynettaa@gmail.com for assistance with payment on your existing order.";
  const paymentHtml=status==="Confirmed"&&!order.stripeSessionId&&order.payment?.status!=="Paid"?"<p><strong>"+esc(paymentMessage)+"</strong></p>":"";
  const paymentText=status==="Confirmed"&&!order.stripeSessionId&&order.payment?.status!=="Paid"?"\n\n"+paymentMessage:"";

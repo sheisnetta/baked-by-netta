@@ -53,6 +53,9 @@ export default async request => {
   if (request.method !== "POST") return reply({ error: "Method not allowed." }, 405);
   let data;
   try { data = await request.json(); } catch { return reply({ error: "Please review your order details." }, 400); }
+  const tipCents=data.tipCents===undefined?0:data.tipCents;
+  if(!Number.isSafeInteger(tipCents)||tipCents<0||tipCents>10000)return reply({error:"Invalid tip. Choose No tip or enter an amount from $0 to $100."},400);
+  const tip=tipCents/100;
   const name = String(data.name || "").trim().slice(0,80);
   const email = String(data.email || "").trim();
   if(email.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply({error:"Please enter a valid email address."},400);
@@ -95,9 +98,9 @@ export default async request => {
   if (fulfillment === "delivery" && !["methuen", "lawrence"].includes(normalizedCity)) return reply({error:"Delivery is available only in Methuen and Lawrence, Massachusetts. Please choose pickup."},400);
   const deliveryFee = fulfillment === "delivery" ? 4 : 0;
   const shippingFee=shipping?shippingRates[shippingSpeed]:0;
-  const total = deliveryFee === null ? null : subtotal + deliveryFee + shippingFee;
+  const total = deliveryFee === null ? null : (Math.round((subtotal+deliveryFee+shippingFee)*100)+tipCents)/100;
   const paymentMethod=String(data.paymentMethod||"Stripe");if(paymentMethod!=="Stripe")return reply({error:"Please pay securely through Stripe."},400);
-  const order = { paymentPreference:paymentMethod,id:randomUUID(), name, phone, email, notes, pickupDate, pickupTime, requestedDate:pickupDate, requestedTime:pickupTime, fulfillment, deliveryCity:fulfillment === "delivery" ? deliveryCity : "", deliveryAddress:fulfillment === "delivery" ? deliveryAddress : "", items:cleanItems, subtotal, deliveryFee, shippingFee, shippingSpeed:shipping?shippingSpeed:"", shippingAddress:shipping?shippingAddress:"", total, status:"New", createdAt:new Date().toISOString() };
+  const order = { paymentPreference:paymentMethod,id:randomUUID(), name, phone, email, notes, pickupDate, pickupTime, requestedDate:pickupDate, requestedTime:pickupTime, fulfillment, deliveryCity:fulfillment === "delivery" ? deliveryCity : "", deliveryAddress:fulfillment === "delivery" ? deliveryAddress : "", items:cleanItems, subtotal, tip, deliveryFee, shippingFee, shippingSpeed:shipping?shippingSpeed:"", shippingAddress:shipping?shippingAddress:"", total, status:"New", createdAt:new Date().toISOString() };
   // Requests remain pending; inventory is not deducted until the owner confirms the order.
   if((await bookedTimes(store,pickupDate)).includes(pickupTime))return reply({error:"That time is already booked. Please choose another time."},409);
   if(paymentMethod==="Stripe"){

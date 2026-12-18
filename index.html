@@ -47,6 +47,18 @@ details[open]>summary:after{content:"−"}
 .cart-line{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #eadfcf}
 .cart-line button{border:1px solid var(--rose);border-radius:50%;background:#fff0f4;color:#87596a;cursor:pointer}
 .cart-total{font-size:1.2rem;text-align:right;margin:18px 0 4px}
+.tip-options{border:1px solid #dfc49a;border-radius:12px;margin:14px 0;padding:12px;background:#fffaf6}
+.tip-options[hidden]{display:none}
+.tip-options legend{font-weight:bold;color:#87546b;padding:0 5px}
+.tip-options p{margin:0 0 9px;font-size:.85rem}
+.tip-choices{display:flex;flex-wrap:wrap;gap:6px}
+.tip-choice{display:flex;align-items:center;justify-content:center;gap:5px;border:1px solid #e0c9bd;border-radius:10px;padding:8px;min-height:42px;flex:1;white-space:nowrap;cursor:pointer;font-size:.9rem}
+.tip-choice:has(input:checked){border-color:#a66b82;background:#fcebf1;color:#75465a}
+.tip-choice input{accent-color:#a66b82}
+#tip-custom-wrap{margin:9px 0 0;font-size:.9rem}
+#tip-custom-wrap[hidden]{display:none}
+#tip-custom{display:block;width:100%;max-width:180px;padding:10px;margin-top:5px;border:1px solid #d8bdc3;border-radius:8px;font:inherit}
+#tip-error{color:#9b2431;margin:5px 0 0}
 .checkout-panel label{display:block;font-weight:bold;margin:14px 0 6px;color:#8e6673}
 .choice-row{display:flex;gap:18px;flex-wrap:wrap;padding:12px;background:#fff7f8;border:1px solid #ead8bd;border-radius:12px}
 .choice-row label{display:flex;align-items:center;gap:7px;margin:0;font-weight:normal}
@@ -233,7 +245,7 @@ footer{background:#f8dce5;border-top:2px solid var(--champagne-edge)}
 <div class="product-category"><details><summary>Cinnamon Rolls</summary><div class="product-list" id="roll-products"></div></details></div>
 <div class="product-category"><details><summary>Gourmet Cupcakes</summary><div class="product-list" id="cupcake-products"></div></details></div>
 <div class="coming"><strong>More menu items coming soon</strong></div>
-<div class="cart-panel" id="order-cart"><h3 class="section-title" style="font-size:2.2rem">Your Cart</h3><div id="cart-items">Your cart is empty.</div><p class="cart-total"><strong>Subtotal: <span id="cart-total">$0.00</span></strong></p><p id="delivery-total-note" class="small">Delivery fee is calculated at checkout.</p><p class="cart-total" aria-live="polite"><strong>Estimated total: <span id="checkout-total">$0.00</span></strong></p></div>
+<div class="cart-panel" id="order-cart"><h3 class="section-title" style="font-size:2.2rem">Your Cart</h3><div id="cart-items">Your cart is empty.</div><p class="cart-total"><strong>Subtotal: <span id="cart-total">$0.00</span></strong></p><p id="delivery-total-note" class="small">Delivery fee is calculated at checkout.</p><fieldset id="tip-options" class="tip-options" hidden><legend>Add a tip (optional)</legend><p>Tips are appreciated, never expected.</p><div class="tip-choices"><label class="tip-choice"><input type="radio" name="tip-choice" value="0" checked> No tip</label><label class="tip-choice"><input type="radio" name="tip-choice" value="100"> $1</label><label class="tip-choice"><input type="radio" name="tip-choice" value="300"> $3</label><label class="tip-choice"><input type="radio" name="tip-choice" value="500"> $5</label><label class="tip-choice"><input type="radio" name="tip-choice" value="custom"> Custom</label></div><label id="tip-custom-wrap" for="tip-custom" hidden>Custom tip ($)<input id="tip-custom" type="number" inputmode="decimal" min="0" max="100" step="0.01" placeholder="0.00"></label><p id="tip-error" role="status"></p></fieldset><p id="tip-total-note" class="small" hidden></p><p class="cart-total" aria-live="polite"><strong>Estimated total: <span id="checkout-total">$0.00</span></strong></p></div>
 <form class="checkout-panel" id="preorder-form">
 <h3 class="section-title" style="font-size:2.2rem">Your Details</h3>
 <label for="customer-name">Your name</label><input id="customer-name" name="name" maxlength="80" autocomplete="name" required>
@@ -457,6 +469,20 @@ footer{background:#f8dce5;border-top:2px solid var(--champagne-edge)}
  const cartItems=document.getElementById("cart-items"),totalEl=document.getElementById("cart-total"),status=document.getElementById("preorder-status");
  const form=document.getElementById("preorder-form"),submit=document.getElementById("place-order");
  const money=n=>"$"+Number(n).toFixed(2);
+ const tipOptions=document.getElementById("tip-options"),tipCustom=document.getElementById("tip-custom"),tipCustomWrap=document.getElementById("tip-custom-wrap"),tipError=document.getElementById("tip-error"),tipNote=document.getElementById("tip-total-note");
+ function selectedTipCents(){
+  const value=tipOptions.querySelector('input[name="tip-choice"]:checked')?.value||"0";
+  if(value!=="custom")return Number(value);
+  if(tipCustom.validity.badInput)return null;
+  const input=tipCustom.value.trim();
+  if(!input)return 0;
+  if(!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(input))return null;
+  const cents=Math.round(Number(input)*100);
+  return Number.isSafeInteger(cents)&&cents>=0&&cents<=10000?cents:null;
+ }
+ function resetTip(){tipOptions.querySelector('input[value="0"]').checked=true;tipCustom.value="";tipCustomWrap.hidden=true;}
+ tipOptions.querySelectorAll('input[name="tip-choice"]').forEach(r=>r.addEventListener("change",()=>{tipCustomWrap.hidden=r.value!=="custom";renderCart();}));
+ tipCustom.addEventListener("input",renderCart);
  function minimumDate(){const parts=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));const d=new Date(Date.UTC(+p.year,+p.month-1,+p.day+(cart["christmas-box6"]?3:2)));return d.toISOString().slice(0,10);}
  const dateInput=document.getElementById("pickup-date");dateInput.min=minimumDate();
  const dateWarning=document.createElement("p");dateWarning.className="small";dateWarning.setAttribute("role","alert");dateInput.after(dateWarning);
@@ -507,7 +533,12 @@ footer{background:#f8dce5;border-top:2px solid var(--champagne-edge)}
   });
   if(!count)cartItems.textContent="Your cart is empty.";
   totalEl.textContent=money(cartSubtotal());
-  const fee=feePreview(),note=document.getElementById("delivery-total-note");document.getElementById("checkout-total").textContent=fee===null?money(cartSubtotal())+" + delivery fee":money(cartSubtotal()+fee);
+  tipOptions.hidden=!count;if(!count)resetTip();
+  const tipCents=selectedTipCents(),tip=(tipCents||0)/100;
+  tipError.textContent=tipCents===null?"Enter a tip from $0 to $100, with up to two decimal places.":"";
+  tipNote.hidden=!tip;tipNote.textContent=tip?"Optional tip: "+money(tip):"";
+  const fee=feePreview(),note=document.getElementById("delivery-total-note");
+  document.getElementById("checkout-total").textContent=tipCents===null?"Enter a valid tip":fee===null?money(cartSubtotal()+tip)+" + delivery fee":money(cartSubtotal()+fee+tip);
   note.textContent=shipRadio.checked?"Shipping fee: "+money(fee):form.elements.fulfillment.value!=="delivery"?"Pickup selected — no delivery fee.":fee===4?"Delivery fee: $4.00":"Select Methuen or Lawrence for delivery. Current subtotal: "+money(cartSubtotal());
   renderProducts();
  }
@@ -520,13 +551,14 @@ footer{background:#f8dce5;border-top:2px solid var(--champagne-edge)}
   e.preventDefault();status.textContent="";
   const items=products.filter(p=>cart[p.id]).map(p=>({id:p.id,quantity:cart[p.id]}));
   if(!items.length){status.textContent="Please add at least one item to your cart.";return;}
+  const tipCents=selectedTipCents();if(tipCents===null){status.textContent="Please enter a valid tip or select No tip.";tipCustom.focus();return;}
   if(timeInput.disabled||!timeInput.value){status.textContent="Please choose an available time.";return;}const pickupDate=dateInput.value;if(!pickupDate||pickupDate<minimumDate()){status.textContent="Please choose an available date.";return;}
   const fulfillment=form.elements.fulfillment.value;if(cart["christmas-box6"]&&fulfillment==="shipping"){status.textContent="Christmas boxes are not available for shipping.";return;}const city=deliveryCity.value.trim(),address=deliveryAddress.value.trim();
   if(fulfillment==="shipping"&&(!shipAllowed||shippingBlockedItems().length)){status.textContent="Only cookies other than Churro are eligible for shipping. Please update your cart.";return;}
   if(fulfillment==="delivery"&&(!city||!address)){status.textContent="Please enter your delivery address and city or town.";return;}
   submit.disabled=true;submit.textContent="Sending order…";
   try{
-   const payload={name:form.elements.namedItem("name").value,phone:form.elements.namedItem("phone").value,email:form.elements.namedItem("email").value,notes:form.elements.namedItem("notes").value,pickupDate,pickupTime:timeInput.value,fulfillment,deliveryCity:city,deliveryAddress:address,...(fulfillment==="shipping"?{shippingCode:shipCode.value,shippingSpeed:shipSpeed.value,shippingStreet:shipStreet.value,shippingCity:shipCity.value,shippingState:shipState.value,shippingZip:shipZip.value}:{}),items,paymentMethod:form.elements.paymentMethod.value};
+   const payload={name:form.elements.namedItem("name").value,phone:form.elements.namedItem("phone").value,email:form.elements.namedItem("email").value,notes:form.elements.namedItem("notes").value,pickupDate,pickupTime:timeInput.value,fulfillment,deliveryCity:city,deliveryAddress:address,...(fulfillment==="shipping"?{shippingCode:shipCode.value,shippingSpeed:shipSpeed.value,shippingStreet:shipStreet.value,shippingCity:shipCity.value,shippingState:shipState.value,shippingZip:shipZip.value}:{}),items,tipCents,paymentMethod:form.elements.paymentMethod.value};
    const r=await fetch("/.netlify/functions/submit-order",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
    const data=await r.json();if(!r.ok)throw new Error(data.error||"Your preorder could not be submitted.");
    if(data.checkoutUrl){window.location.assign(data.checkoutUrl);return;}
