@@ -4,11 +4,13 @@ export function blockedDate(s,date){return (s.ranges||[]).some(r=>date>=r.start&
 export function blockedSlots(s,date){return (s.times||[]).filter(t=>t.date===date).map(t=>t.time);}
 
 // Customer-facing time choices; pickup and shipping preparation keep their existing schedule.
-export function orderSlots(fulfillment="pickup",includeManualPickupTimes=false){
- const delivery=fulfillment==="delivery",start=delivery?540:660,end=delivery?840:1020;
+export function orderSlots(fulfillment="pickup",includeManualPickupTimes=false,settings={}){
+ const delivery=fulfillment==="delivery",minutes=t=>{const [h,m]=t.split(":").map(Number);return h*60+m;};
+ const start=minutes(delivery?(settings.deliveryStart||"09:00"):(settings.pickupStart||"11:00")),end=minutes(delivery?(settings.deliveryEnd||"14:00"):(settings.pickupEnd||"17:00"));
+ const bStart=settings.pickupBreakStart===undefined?"15:00":settings.pickupBreakStart,bEnd=settings.pickupBreakEnd===undefined?"17:00":settings.pickupBreakEnd;
  const slots=[];
  for(let m=start;m<=end;m+=30){
-  if(!delivery&&!includeManualPickupTimes&&m>=900&&m<1020)continue;
+  if(!delivery&&!includeManualPickupTimes&&bStart&&bEnd&&m>=minutes(bStart)&&m<minutes(bEnd))continue;
   slots.push(String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"));
  }
  return slots;
