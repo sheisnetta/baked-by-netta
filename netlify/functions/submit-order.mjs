@@ -57,7 +57,7 @@ export default async request => {
   let data;
   try { data = await request.json(); } catch { return reply({ error: "Please review your order details." }, 400); }
   const tipCents=data.tipCents===undefined?0:data.tipCents;
-  if(!Number.isSafeInteger(tipCents)||tipCents<0||tipCents>10000)return reply({error:"Invalid tip. Choose No tip or enter an amount from $0 to $100."},400);
+  if(!Number.isSafeInteger(tipCents)||tipCents<0)return reply({error:"Invalid tip. Choose No tip or enter a nonnegative amount with up to two decimal places."},400);
   const tip=tipCents/100;
   const name = String(data.name || "").trim().slice(0,80);
   const email = String(data.email || "").trim();
