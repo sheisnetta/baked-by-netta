@@ -6,6 +6,7 @@ import {availabilitySettings,vacationActive,blockedDate,blockedSlots,orderSlots}
 import {bookedTimes} from "./get-availability.mjs";
 import { getStore } from "@netlify/blobs";
 const reply=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store"}});
+import {validateBox,boxDefaults} from "./box-settings.mjs";
 import {loadCatalog,loadInventory} from "./catalog.mjs";
 function authorized(request) { const secret=process.env.ADMIN_PASSWORD; return Boolean(secret && request.headers.get("authorization")==="Bearer "+secret); }
 
@@ -140,7 +141,8 @@ export default async request => {
    const id=String(data.id||crypto.randomUUID()),productName=String(data.productName||"").trim(),size=String(data.size||"").trim(),group=String(data.group||""),description=String(data.description||"").trim(),price=Number(data.price);
    if(!/^[a-zA-Z0-9-]{1,80}$/.test(id)||!productName||productName.length>100||!size||size.length>60||!["cookie","roll","cupcake","holiday"].includes(group)||description.length>1000||!Number.isFinite(price)||price<=0||price>10000||Math.abs(price*100-Math.round(price*100))>0.00001||typeof data.hidden!=="boolean")return reply({error:"Invalid product details."},400);
    const saved=await store.get("catalog",{type:"json"})||{};
-   saved[id]={id,productName,name:productName+" — "+size,size,group,description,price,hidden:data.hidden,stock:defaults[id]?.stock??0};
+   let box;try{if(group==="holiday")box=validateBox(data.box??defaults[id]?.box??boxDefaults(id));}catch(e){return reply({error:e.message},400);}
+   saved[id]={id,productName,name:productName+" — "+size,size,group,description,price,hidden:data.hidden,stock:defaults[id]?.stock??0,...(box?{box}:{})};
    await store.setJSON("catalog",saved);return reply({ok:true,id});
   }
   if(data.action==="inventory"){
@@ -272,3 +274,4 @@ export default async request => {
  }
  return reply({error:"Method not allowed."},405);
 };
+

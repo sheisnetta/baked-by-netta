@@ -10,6 +10,7 @@ import { getStore } from "@netlify/blobs";
 import { randomUUID } from "node:crypto";
 
 const reply = (body, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+import {boxDateAllowed} from "./box-settings.mjs";
 import {loadInventory} from "./catalog.mjs";
 function localDateInBoston() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -72,8 +73,9 @@ export default async request => {
   const deliveryCity = String(data.deliveryCity || "").trim().slice(0,80);
   const deliveryAddress = String(data.deliveryAddress || "").trim().slice(0,180);
   const items = Array.isArray(data.items) ? data.items : [];
-  const hasCookieBox=items.some(i=>i?.id==="christmas-box6");
-  if(hasCookieBox&&fulfillment==="shipping")return reply({error:"Christmas boxes are not available for shipping."},400);
+  const defaults = await loadInventory(store);
+  const hasCookieBox=items.some(i=>defaults[i?.id]?.group==="holiday");
+  if(hasCookieBox&&fulfillment==="shipping")return reply({error:"Seasonal boxes are not available for shipping."},400);
   if (!name || !phone || !/^\d{4}-\d{2}-\d{2}$/.test(pickupDate) || !["pickup","delivery","shipping"].includes(fulfillment) || !items.length || items.length > 100) {
     return reply({ error: "Please enter your name, phone number, preferred date, fulfillment method, and at least one item." }, 400);
   }
@@ -84,7 +86,6 @@ export default async request => {
   if(shipping&&(!await shippingAllowed(store,data.shippingCode)||!Object.hasOwn(shippingRates,shippingSpeed)||!shippingAddress))return reply({error:"Valid promo code, shipping speed and eligible shipping address required."},400);
   const settings=await availabilitySettings(store);
   if(vacationActive(settings)||blockedDate(settings,pickupDate)||blockedSlots(settings,pickupDate).includes(pickupTime))return reply({error:vacationActive(settings)?settings.message:"That date or time is unavailable."},409);
-  const defaults = await loadInventory(store);
   const saved = defaults;
   if(new Set(items.map(i=>String(i.id))).size!==items.length)return reply({error:"Duplicate cart items."},400);
   const cleanItems = []; let subtotal = 0;
@@ -92,9 +93,10 @@ export default async request => {
     const key = String(requested.id || ""), qty = Number(requested.quantity), product = defaults[key];
     const stock = Number(saved?.[key]?.stock ?? product?.stock ?? 0);
     if (!product || product.hidden || !productAvailable(siteSettings,key) || !Number.isInteger(qty) || qty < 1 || qty > 20) return reply({ error: "One of the selected items is invalid." }, 400);
+    if(product.group==="holiday"&&!boxDateAllowed(product.box,pickupDate,fulfillment))return reply({error:product.productName+" is not available on that date. Choose another date."},400);
     if(shipping&&!shippingEligible(key,product))return reply({error:"Only cookies other than Churro are eligible for shipping. Please remove pickup-only or delivery-only items from your cart."},400);
     if (stock < qty) return reply({ error: product.name + " does not have enough availability. Please update your cart." }, 409);
-    cleanItems.push({ id:key, name:product.name, quantity:qty, unitPrice:product.price, lineTotal:product.price*qty });
+    cleanItems.push({ id:key, name:product.name, quantity:qty, unitPrice:product.price, lineTotal:product.price*qty,...(product.group==="holiday"?{boxContents:product.box.contents.map(({name,description})=>({name,description}))}:{}) });
     subtotal += product.price*qty;
   }
   if(Math.round(subtotal*100)<siteSettings.minSubtotalCents)return reply({error:"Order minimum before discounts is $"+(siteSettings.minSubtotalCents/100).toFixed(2)+"."},400);
@@ -130,3 +132,4 @@ export default async request => {
     : "Your preorder request has been received. Your current total is $" + total.toFixed(2) + ". I will contact you within 24 hours. Your order is not confirmed until I contact you.";
   return reply({ ok:true, orderId:order.id, emailStatus, subtotal, deliveryFee, total, message }, 201);
 };
+

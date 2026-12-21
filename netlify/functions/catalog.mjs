@@ -1,3 +1,4 @@
+import {boxDefaults} from "./box-settings.mjs";
 const seed=[
  {id:"christmas-box6",name:"A Very Merry Cookie Box",size:"6 cookies",price:25,group:"holiday"},
   {id:"chocchip4",name:"Chocolate Chip Cookie",size:"4 cookies",price:6,group:"cookie"},
@@ -25,9 +26,11 @@ const seed=[
 export const defaults=Object.fromEntries(seed.map(p=>[p.id,{...p,productName:p.name,name:p.name+" — "+p.size,description:"",hidden:false,stock:p.group==="cupcake"?3:0}]));
 export async function loadCatalog(store){
  const saved=await store.get("catalog",{type:"json"});
- return {...defaults,...(saved||{})};
+ const catalog={...defaults,...(saved||{})};
+ return Object.fromEntries(Object.entries(catalog).map(([id,p])=>[id,p.group==="holiday"?{...p,box:{...boxDefaults(id),...p.box}}:p]));
 }
 export async function loadInventory(store){
  const catalog=await loadCatalog(store),saved=await store.get("inventory",{type:"json"});
  return Object.fromEntries(Object.entries(catalog).map(([id,p])=>[id,{...p,stock:Number.isInteger(saved?.[id]?.stock)&&saved[id].stock>=0?saved[id].stock:p.stock}]));
 }
+
