@@ -24,13 +24,15 @@ const seed=[
  ];
 
 export const defaults=Object.fromEntries(seed.map(p=>[p.id,{...p,productName:p.name,name:p.name+" — "+p.size,description:"",hidden:false,stock:p.group==="cupcake"?3:0}]));
+// Retired packages remain available internally for historical order stock accounting.
+const retiredIds=new Set(["classic2","biscoff2"]);
 export async function loadCatalog(store){
  const saved=await store.get("catalog",{type:"json"});
  const catalog={...defaults,...(saved||{})};
- return Object.fromEntries(Object.entries(catalog).map(([id,p])=>[id,p.group==="holiday"?{...p,box:{...boxDefaults(id),...p.box}}:p]));
+ return Object.fromEntries(Object.entries(catalog).map(([id,p])=>[id,{...p,...(p.group==="holiday"?{box:{...boxDefaults(id),...p.box}}:{}),...(retiredIds.has(id)?{deleted:true}: {})}]));
 }
 export async function loadInventory(store){
  const catalog=await loadCatalog(store),saved=await store.get("inventory",{type:"json"});
- return Object.fromEntries(Object.entries(catalog).map(([id,p])=>[id,{...p,stock:Number.isInteger(saved?.[id]?.stock)&&saved[id].stock>=0?saved[id].stock:p.stock}]));
+ return Object.fromEntries(Object.entries(catalog).filter(([,p])=>!p.deleted).map(([id,p])=>[id,{...p,stock:Number.isInteger(saved?.[id]?.stock)&&saved[id].stock>=0?saved[id].stock:p.stock}]));
 }
 
