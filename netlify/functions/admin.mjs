@@ -137,17 +137,26 @@ export default async request => {
    if(!s||typeof s.vacation!=="boolean"||!(s.until===""||date(s.until))||typeof s.message!=="string"||s.message.length>500||!Array.isArray(s.ranges)||s.ranges.length>365||!s.ranges.every(r=>r&&date(r.start)&&date(r.end)&&r.start<=r.end)||!Array.isArray(s.times)||s.times.length>1000||!s.times.every(t=>t&&date(t.date)&&/^(?:[01]\d|2[0-3]):(?:00|30)$/.test(t.time)))return reply({error:"Invalid availability settings."},400);
    await store.setJSON("availability-settings",s);return reply({ok:true});
   }
+  if(data.action==="catalog-delete"){
+   const id=String(data.id||"");
+   if(!Object.hasOwn(defaults,id)||defaults[id].deleted)return reply({error:"Product not found. Refresh and try again."},404);
+   const saved=await store.get("catalog",{type:"json"})||{};
+   // Preserve the package record so old orders can still be confirmed or restored.
+   saved[id]={...defaults[id],...saved[id],deleted:true};
+   await store.setJSON("catalog",saved);return reply({ok:true});
+  }
   if(data.action==="catalog"){
    const id=String(data.id||crypto.randomUUID()),productName=String(data.productName||"").trim(),size=String(data.size||"").trim(),group=String(data.group||""),description=String(data.description||"").trim(),price=Number(data.price);
    if(!/^[a-zA-Z0-9-]{1,80}$/.test(id)||!productName||productName.length>100||!size||size.length>60||!["cookie","roll","cupcake","holiday"].includes(group)||description.length>1000||!Number.isFinite(price)||price<=0||price>10000||Math.abs(price*100-Math.round(price*100))>0.00001||typeof data.hidden!=="boolean")return reply({error:"Invalid product details."},400);
    const saved=await store.get("catalog",{type:"json"})||{};
+   if(defaults[id]?.deleted||saved[id]?.deleted)return reply({error:"This product has been deleted. Add a new product instead."},409);
    let box;try{if(group==="holiday")box=validateBox(data.box??defaults[id]?.box??boxDefaults(id));}catch(e){return reply({error:e.message},400);}
    saved[id]={id,productName,name:productName+" — "+size,size,group,description,price,hidden:data.hidden,stock:defaults[id]?.stock??0,...(box?{box}:{})};
    await store.setJSON("catalog",saved);return reply({ok:true,id});
   }
   if(data.action==="inventory"){
    const current=await store.get("inventory",{type:"json"})||{},id=String(data.id||""),stock=Number(data.stock);
-   if(!defaults[id]||!Number.isInteger(stock)||stock<0||stock>10000)return reply({error:"Enter a valid stock amount."},400);
+   if(!defaults[id]||defaults[id].deleted||!Number.isInteger(stock)||stock<0||stock>10000)return reply({error:"Enter a valid stock amount."},400);
    current[id]={...defaults[id],stock};await store.setJSON("inventory",current);return reply({ok:true,inventory:current});
   }
   if(data.action==="schedule"){
