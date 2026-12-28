@@ -1,4 +1,4 @@
-import {shippingSettings,digest} from "../family-shipping.mjs";
+import {shippingSettings,digest,encryptShippingCode,ownerShippingView} from "../family-shipping.mjs";
 import { productionDeploy } from "../deploy-mode.mjs";
 import {loadDiscounts,saveDiscounts,validateDiscount} from "../discount-settings.mjs";
 import {loadSiteSettings,validateSiteSettings,validateMenuSettings} from "../site-settings.mjs";
@@ -7,7 +7,7 @@ import {bookedTimes} from "./get-availability.mjs";
 import { getStore } from "@netlify/blobs";
 const reply=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store"}});
 import {validateBox,boxDefaults} from "./box-settings.mjs";
-import {loadCatalog,loadInventory} from "./catalog.mjs";
+import {loadCatalog,loadInventory,setFlavorHidden} from "./catalog.mjs";
 function authorized(request) { const secret=process.env.ADMIN_PASSWORD; return Boolean(secret && request.headers.get("authorization")==="Bearer "+secret); }
 
 function displayTime(t){if(!t)return "To be arranged";const [h,m]=t.split(":").map(Number);return (h%12||12)+":"+String(m).padStart(2,"0")+" "+(h>=12?"PM":"AM");}
@@ -44,7 +44,7 @@ export default async request => {
   orders.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
   const inventory=await loadInventory(store);
   const shipping=await shippingSettings(store);
-  return reply({orders,inventory,discounts:await loadDiscounts(store),siteSettings:await loadSiteSettings(store),shipping:{enabled:shipping.enabled,configured:!!shipping.hash,interstate:shipping.interstate},availability:await availabilitySettings(store),recipes:await store.get("recipes",{type:"json"})||{}});
+  return reply({orders,inventory,discounts:await loadDiscounts(store),siteSettings:await loadSiteSettings(store),shipping:ownerShippingView(shipping,process.env.ADMIN_PASSWORD),availability:await availabilitySettings(store),recipes:await store.get("recipes",{type:"json"})||{}});
  }
  if(request.method==="POST"){
   let data;try{data=await request.json();}catch{return reply({error:"Invalid request."},400);}
@@ -116,7 +116,7 @@ export default async request => {
    await reviews.setJSON(replyKey,ownerReply);
    return reply({ok:true,ownerReply});
   }
-  if(data.action==="family-shipping"){const old=await shippingSettings(store),code=String(data.code||"").trim();if(typeof data.enabled!=="boolean"||typeof data.interstate!=="boolean"||(code&&!/^[A-Za-z0-9_-]{8,64}$/.test(code))||(data.enabled&&!code&&!old.hash))return reply({error:"Enter a valid code of 8–64 characters."},400);await store.setJSON("family-shipping-settings",{enabled:data.enabled,interstate:data.interstate,hash:code?digest(code):old.hash});return reply({ok:true});}
+  if(data.action==="family-shipping"){const old=await shippingSettings(store),code=String(data.code||"").trim();if(typeof data.enabled!=="boolean"||typeof data.interstate!=="boolean"||(code&&!/^[A-Za-z0-9_-]{8,64}$/.test(code))||(data.enabled&&!code&&!old.hash))return reply({error:"Enter a valid code of 8–64 characters."},400);const next={enabled:data.enabled,interstate:data.interstate,hash:code?digest(code):old.hash,displayCode:code?encryptShippingCode(code,process.env.ADMIN_PASSWORD):(old.displayCode||"")};await store.setJSON("family-shipping-settings",next);return reply({ok:true,shipping:ownerShippingView(next,process.env.ADMIN_PASSWORD)});}
   if(data.action==="test-email"){
    const email=String(data.email||"").trim(),status=String(data.status||"");
    if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!["New","Confirmed","Completed","Cancelled"].includes(status))return reply({error:"Invalid test email or status."},400);
@@ -136,6 +136,12 @@ export default async request => {
    const s=data.settings,date=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
    if(!s||typeof s.vacation!=="boolean"||!(s.until===""||date(s.until))||typeof s.message!=="string"||s.message.length>500||!Array.isArray(s.ranges)||s.ranges.length>365||!s.ranges.every(r=>r&&date(r.start)&&date(r.end)&&r.start<=r.end)||!Array.isArray(s.times)||s.times.length>1000||!s.times.every(t=>t&&date(t.date)&&/^(?:[01]\d|2[0-3]):(?:00|30)$/.test(t.time)))return reply({error:"Invalid availability settings."},400);
    await store.setJSON("availability-settings",s);return reply({ok:true});
+  }
+  if(data.action==="catalog-flavor-visibility"){
+   try{
+    const count=await setFlavorHidden(store,defaults,data.group,data.productName,data.hidden);
+    return reply({ok:true,count});
+   }catch(e){return reply({error:e.message||"Unable to update visibility."},400);}
   }
   if(data.action==="catalog-delete"){
    const id=String(data.id||"");
@@ -164,7 +170,7 @@ export default async request => {
    if(!/^[0-9a-f-]{36}$/i.test(id)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)return reply({error:"Invalid schedule."},400);
    const key="order-"+id+".json",order=await store.get(key,{type:"json"});if(!order)return reply({error:"Order not found."},404);
    if(order.pickupDate===date&&order.pickupTime===time)return reply({ok:true,emailStatus:"skipped"});
-   if(!orderSlots(order.fulfillment,true,await loadSiteSettings(store)).includes(time))return reply({error:"Choose an available time in 30-minute intervals."},400);
+   if(!orderSlots(order.fulfillment,true,await loadSiteSettings(store),order.deliveryCity,date).includes(time))return reply({error:"Choose an available time in 30-minute intervals."},400);
    if(order.status!=="Cancelled"&&(await bookedTimes(store,date,id)).includes(time))return reply({error:"That time is already booked."},409);
    const old=order.pickupDate+" at "+displayTime(order.pickupTime);order.requestedDate??=order.pickupDate;order.requestedTime??=order.pickupTime||null;order.pickupDate=date;order.pickupTime=time;await store.setJSON(key,order);
    let emailStatus="skipped";if(order.email){try{const method=order.fulfillment==="shipping"?"shipping preparation":order.fulfillment==="delivery"?"delivery":"pickup";const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":"schedule-"+id+"-"+crypto.randomUUID()},body:JSON.stringify({from:"Baked By Netta <orders@bakedbynetta.co>",to:[order.email],subject:"Your "+method+" schedule has been updated ♡",text:"Hi "+order.name.split(" ")[0]+",\n\nYour "+method+" schedule has been updated.\nPrevious: "+old+"\nUpdated: "+date+" at "+displayTime(time)+" (Eastern time)\nOrder number: BBN-"+id.slice(0,8).toUpperCase()+"\n\nIf this time does not work for you, please let me know. Thank you for supporting Baked By Netta! ♡"}),signal:AbortSignal.timeout(5000)});emailStatus=response.ok?"sent":"failed";}catch{emailStatus="failed";}}
@@ -283,4 +289,5 @@ export default async request => {
  }
  return reply({error:"Method not allowed."},405);
 };
+
 

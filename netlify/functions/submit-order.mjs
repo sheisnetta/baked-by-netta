@@ -1,5 +1,5 @@
 import { productionDeploy } from "../deploy-mode.mjs";
-import {calculateDiscount} from "../../discounts.mjs";
+import {calculateDiscount,promoMinimumCents,promoMinimumMet} from "../../discounts.mjs";
 import {loadDiscounts,publicDiscounts,findPromo} from "../discount-settings.mjs";
 import {loadSiteSettings,productAvailable,deliveryRate} from "../site-settings.mjs";
 import {shippingAllowed,shippingSettings,shippingRates,validShippingAddress,shippingEligible} from "../family-shipping.mjs";
@@ -69,7 +69,6 @@ export default async request => {
   const fulfillment = String(data.fulfillment || "");
   const pickupTime=String(data.pickupTime||"");
   const store = getStore({name:productionDeploy?"baked-by-netta-store":"baked-by-netta-test-store",consistency:"strong"}),siteSettings=await loadSiteSettings(store);
-  if(!orderSlots(fulfillment,false,siteSettings).includes(pickupTime))return reply({error:"Choose an available time."},400);
   const deliveryCity = String(data.deliveryCity || "").trim().slice(0,80);
   const deliveryAddress = String(data.deliveryAddress || "").trim().slice(0,180);
   const items = Array.isArray(data.items) ? data.items : [];
@@ -81,6 +80,8 @@ export default async request => {
   }
   if (pickupDate < addDays(localDateInBoston(), hasCookieBox ? siteSettings.holidayLeadDays : siteSettings.leadDays)) return reply({ error: hasCookieBox ? "Please choose an available date." : "Please choose a preferred date at least "+siteSettings.leadDays+" days in advance." }, 400);
   if (fulfillment === "delivery" && (!deliveryCity || !deliveryAddress)) return reply({ error: "Please enter your delivery address and city or town." }, 400);
+  if(fulfillment==="delivery"&&deliveryRate(siteSettings,deliveryCity)===null)return reply({error:"That city is outside the current delivery area. Please choose pickup."},400);
+  if(!orderSlots(fulfillment,false,siteSettings,deliveryCity,pickupDate).includes(pickupTime))return reply({error:fulfillment==="delivery"?"Choose a time within the delivery hours for your selected day.":"Choose an available time."},400);
   const shipping=fulfillment==="shipping",shippingSpeed=String(data.shippingSpeed||"");
   const shipSettings=shipping?await shippingSettings(store):null,shippingAddress=shipping?validShippingAddress(data,shipSettings):null;
   if(shipping&&(!await shippingAllowed(store,data.shippingCode)||!Object.hasOwn(shippingRates,shippingSpeed)||!shippingAddress))return reply({error:"Valid promo code, shipping speed and eligible shipping address required."},400);
@@ -109,6 +110,7 @@ export default async request => {
   const promo=code?findPromo(rules,code):null;
   if(code&&!promo)return reply({error:"That discount code is no longer available. Remove it or try another code."},409);
   const quote=calculateDiscount(cleanItems,publicDiscounts(rules),promo);
+  if(promo&&!promoMinimumMet(promo,quote.subtotalCents))return reply({error:"Promo code "+promo.code+" requires a merchandise subtotal of $"+(promoMinimumCents(promo)/100).toFixed(2)+" before fees and discounts. Add items or remove the code."},400);
   if(data.expectedDiscountCents!==undefined&&data.expectedDiscountCents!==quote.discountCents)return reply({error:"The discount changed. Refresh your cart before checkout."},409);
   const discount=quote.discountCents/100;
   const total=(quote.subtotalCents-quote.discountCents+Math.round((deliveryFee+shippingFee)*100)+tipCents)/100;
@@ -132,4 +134,5 @@ export default async request => {
     : "Your preorder request has been received. Your current total is $" + total.toFixed(2) + ". I will contact you within 24 hours. Your order is not confirmed until I contact you.";
   return reply({ ok:true, orderId:order.id, emailStatus, subtotal, deliveryFee, total, message }, 201);
 };
+
 

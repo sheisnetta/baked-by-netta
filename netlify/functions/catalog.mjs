@@ -31,8 +31,27 @@ export async function loadCatalog(store){
  const catalog={...defaults,...(saved||{})};
  return Object.fromEntries(Object.entries(catalog).map(([id,p])=>[id,{...p,...(p.group==="holiday"?{box:{...boxDefaults(id),...p.box}}:{}),...(retiredIds.has(id)?{deleted:true}: {})}]));
 }
-export async function loadInventory(store){
- const catalog=await loadCatalog(store),saved=await store.get("inventory",{type:"json"});
- return Object.fromEntries(Object.entries(catalog).filter(([,p])=>!p.deleted).map(([id,p])=>[id,{...p,stock:Number.isInteger(saved?.[id]?.stock)&&saved[id].stock>=0?saved[id].stock:p.stock}]));
+// Flavor-wide visibility is separate from individual pack settings.
+const visibilityKey="catalog-flavor-visibility";
+export function catalogFlavorKey(p,id){
+ return JSON.stringify([p.group||"cookie",p.productName||String(p.name||id).split(" — ")[0]]);
 }
+export async function setFlavorHidden(store,catalog,group,name,hidden){
+ if(!["cookie","roll","cupcake","holiday"].includes(group)||typeof name!=="string"||!name.trim()||name.length>100||typeof hidden!=="boolean")throw Error("Invalid flavor visibility settings.");
+ const key=JSON.stringify([group,name]);
+ const count=Object.entries(catalog).filter(([id,p])=>!p.deleted&&catalogFlavorKey(p,id)===key).length;
+ if(!count)throw Error("Treat not found. Refresh and try again.");
+ const flags=await store.get(visibilityKey,{type:"json"})||{};
+ if(hidden)flags[key]=true;else delete flags[key];
+ await store.setJSON(visibilityKey,flags);
+ return count;
+}
+export async function loadInventory(store){
+ const catalog=await loadCatalog(store),saved=await store.get("inventory",{type:"json"}),flags=await store.get(visibilityKey,{type:"json"})||{};
+ return Object.fromEntries(Object.entries(catalog).filter(([,p])=>!p.deleted).map(([id,p])=>{
+  const packageHidden=!!p.hidden,flavorHidden=flags[catalogFlavorKey(p,id)]===true;
+  return [id,{...p,packageHidden,flavorHidden,hidden:packageHidden||flavorHidden,stock:Number.isInteger(saved?.[id]?.stock)&&saved[id].stock>=0?saved[id].stock:p.stock}];
+ }));
+}
+
 
