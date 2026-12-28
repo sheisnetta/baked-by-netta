@@ -129,7 +129,7 @@ export default async request => {
    if(!/^[a-zA-Z0-9-]{1,80}$/.test(id))return reply({error:"Invalid recipe ID."},400);
    if(data.remove===true){delete recipes[id];await store.setJSON("recipes",recipes);return reply({ok:true});}
    const p=data.recipe;
-   if(!p||typeof p.name!=="string"||!p.name.trim()||p.name.length>120||!Number.isFinite(p.yield)||p.yield<=0||p.yield>10000||!Array.isArray(p.ingredients)||!p.ingredients.length||p.ingredients.length>100||!p.ingredients.every(i=>i&&typeof i.name==="string"&&i.name.trim()&&i.name.length<=120&&Number.isFinite(i.amount)&&i.amount>0&&["g","oz","cup","tbsp","tsp","ml","each","stick"].includes(i.unit))||typeof p.notes!=="string"||p.notes.length>10000)return reply({error:"Invalid recipe."},400);
+   if(!p||typeof p.name!=="string"||!p.name.trim()||p.name.length>120||!Number.isFinite(p.yield)||p.yield<=0||p.yield>10000||!Array.isArray(p.ingredients)||!p.ingredients.length||p.ingredients.length>100||!p.ingredients.every(i=>i&&typeof i.name==="string"&&i.name.trim()&&i.name.length<=120&&["g","oz","cup","tbsp","tsp","ml","each","stick"].includes(i.unit)&&(i.amountNote===undefined||typeof i.amountNote==="string"&&i.amountNote.length<=120)&&((Number.isFinite(i.amount)&&i.amount>0)||(i.amount===null&&typeof i.amountNote==="string"&&i.amountNote.trim())))||typeof p.notes!=="string"||p.notes.length>10000)return reply({error:"Invalid recipe."},400);
    recipes[id]=p;await store.setJSON("recipes",recipes);return reply({ok:true,id});
   }
   if(data.action==="availability"){
